@@ -73,4 +73,15 @@ void isotp_on_frame(isotp_t *link, const can_frame_t *frame, uint32_t now_ms);
 /** Take a completely received message. Returns false if none is waiting or @p capacity is too small. */
 bool isotp_take_rx(isotp_t *link, uint8_t *buf, uint16_t capacity, uint16_t *len);
 
+/**
+ * @brief Start sending a message (copied into the link's buffer).
+ * @return false if a transmission is already running, or len is 0 or above ISOTP_MAX_MSG.
+ */
+bool isotp_send(isotp_t *link, const uint8_t *data, uint16_t len, uint32_t now_ms);
+
+/** Drive timeouts and consecutive frames. Call every few milliseconds. */
+void isotp_poll(isotp_t *link, uint32_t now_ms);
+
+bool isotp_tx_busy(const isotp_t *link);
+
 #endif /* ISOTP_H */
