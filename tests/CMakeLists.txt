@@ -18,3 +18,4 @@ endfunction()
 
 add_unity_test(test_crc32 SOURCES ${CMAKE_SOURCE_DIR}/diag/src/crc32.c)
 add_unity_test(test_can_dlc SOURCES ${CMAKE_SOURCE_DIR}/can_stack/src/can_dlc.c)
+add_unity_test(test_can_timing SOURCES ${CMAKE_SOURCE_DIR}/can_stack/src/can_timing.c)
