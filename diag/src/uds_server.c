@@ -199,11 +199,138 @@ static uint8_t handle_read_did(uds_server_t *server, const uds_request_t *req, u
     return any_known ? UDS_NRC_POSITIVE : UDS_NRC_REQUEST_OUT_OF_RANGE;
 }
 
+/* ---------- 0x19 ReadDTCInformation ---------- */
+
+#define RDTC_NUMBER_BY_MASK      0x01u
+#define RDTC_BY_MASK             0x02u
+#define RDTC_SNAPSHOT_BY_DTC     0x04u
+#define RDTC_SUPPORTED           0x0Au
+#define DTC_FORMAT_ISO14229_1    0x01u
+#define SNAPSHOT_RECORD_NUMBER   0x01u
+#define SNAPSHOT_ALL_RECORDS     0xFFu
+#define SNAPSHOT_DID             0x0200u
+
+static bool append_dtc_and_status(uds_response_t *resp, dtc_idx_t idx, uint8_t status)
+{
+    uint32_t code = dtc_code(idx);
+    const uint8_t record[4] = {
+        (uint8_t)(code >> 16), (uint8_t)((code >> 8) & 0xFFu), (uint8_t)(code & 0xFFu), status,
+    };
+    return resp_append(resp, record, sizeof record);
+}
+
+static uint8_t report_number_by_mask(const dtc_mgr_t *dtcs, uint8_t mask, uds_response_t *resp)
+{
+    uint16_t count = 0;
+    for (int i = 0; i < DTC_COUNT; i++) {
+        if ((dtc_status(dtcs, (dtc_idx_t)i) & mask) != 0u) {
+            count++;
+        }
+    }
+    const uint8_t body[4] = { DTC_AVAIL_MASK, DTC_FORMAT_ISO14229_1, (uint8_t)(count >> 8), (uint8_t)(count & 0xFFu) };
+    return resp_append(resp, body, sizeof body) ? UDS_NRC_POSITIVE : UDS_NRC_RESPONSE_TOO_LONG;
+}
+
+/* mask = 0 lists every supported DTC (sub-function 0x0A). */
+static uint8_t report_dtcs(const dtc_mgr_t *dtcs, uint8_t mask, bool all, uds_response_t *resp)
+{
+    if (!resp_append_byte(resp, DTC_AVAIL_MASK)) {
+        return UDS_NRC_RESPONSE_TOO_LONG;
+    }
+    for (int i = 0; i < DTC_COUNT; i++) {
+        uint8_t status = dtc_status(dtcs, (dtc_idx_t)i);
+        if (!all && (status & mask) == 0u) {
+            continue;
+        }
+        if (!append_dtc_and_status(resp, (dtc_idx_t)i, status)) {
+            return UDS_NRC_RESPONSE_TOO_LONG;
+        }
+    }
+    return UDS_NRC_POSITIVE;
+}
+
+static uint8_t report_snapshot(const dtc_mgr_t *dtcs, const uint8_t *params, uds_response_t *resp)
+{
+    uint32_t code = ((uint32_t)params[0] << 16) | ((uint32_t)params[1] << 8) | params[2];
+    uint8_t record_number = params[3];
+    dtc_idx_t idx;
+    if (!dtc_find(code, &idx)) {
+        return UDS_NRC_REQUEST_OUT_OF_RANGE;
+    }
+    if (record_number != SNAPSHOT_RECORD_NUMBER && record_number != SNAPSHOT_ALL_RECORDS) {
+        return UDS_NRC_REQUEST_OUT_OF_RANGE;
+    }
+    if (!append_dtc_and_status(resp, idx, dtc_status(dtcs, idx))) {
+        return UDS_NRC_RESPONSE_TOO_LONG;
+    }
+
+    freeze_frame_t ff;
+    if (!dtc_get_ff(dtcs, idx, &ff)) {
+        return UDS_NRC_POSITIVE; /* DTC known, but no snapshot stored */
+    }
+    uint8_t record[4 + FREEZE_FRAME_SIZE] = {
+        SNAPSHOT_RECORD_NUMBER, 0x01u /* number of DIDs */,
+        (uint8_t)(SNAPSHOT_DID >> 8), (uint8_t)(SNAPSHOT_DID & 0xFFu),
+    };
+    ff_serialize(&ff, &record[4]);
+    return resp_append(resp, record, sizeof record) ? UDS_NRC_POSITIVE : UDS_NRC_RESPONSE_TOO_LONG;
+}
+
+static uint8_t handle_read_dtc_info(uds_server_t *server, const uds_request_t *req, uds_response_t *resp)
+{
+    if (req->len < 2u) {
+        return UDS_NRC_INCORRECT_LENGTH;
+    }
+    const dtc_mgr_t *dtcs = server->cfg.dtc;
+    uint8_t subfunction = req->data[1];
+    if (!resp_append_byte(resp, subfunction)) {
+        return UDS_NRC_RESPONSE_TOO_LONG;
+    }
+
+    switch (subfunction) {
+    case RDTC_NUMBER_BY_MASK:
+        return (req->len == 3u) ? report_number_by_mask(dtcs, req->data[2], resp) : UDS_NRC_INCORRECT_LENGTH;
+    case RDTC_BY_MASK:
+        return (req->len == 3u) ? report_dtcs(dtcs, req->data[2], false, resp) : UDS_NRC_INCORRECT_LENGTH;
+    case RDTC_SNAPSHOT_BY_DTC:
+        return (req->len == 6u) ? report_snapshot(dtcs, &req->data[2], resp) : UDS_NRC_INCORRECT_LENGTH;
+    case RDTC_SUPPORTED:
+        return (req->len == 2u) ? report_dtcs(dtcs, 0u, true, resp) : UDS_NRC_INCORRECT_LENGTH;
+    default:
+        return UDS_NRC_SUBFUNCTION_NOT_SUPPORTED;
+    }
+}
+
+/* ---------- 0x14 ClearDiagnosticInformation ---------- */
+
+#define CLEAR_ALL_GROUPS 0xFFFFFFu
+
+static uint8_t handle_clear_dtc(uds_server_t *server, const uds_request_t *req, uds_response_t *resp)
+{
+    (void)resp;
+    if (req->len != 4u) {
+        return UDS_NRC_INCORRECT_LENGTH;
+    }
+    uint32_t group = ((uint32_t)req->data[1] << 16) | ((uint32_t)req->data[2] << 8) | req->data[3];
+    if (group != CLEAR_ALL_GROUPS) {
+        return UDS_NRC_REQUEST_OUT_OF_RANGE;
+    }
+    if (server->clear_pending || !server->cfg.start_clear(server->cfg.ctx)) {
+        return UDS_NRC_CONDITIONS_NOT_CORRECT;
+    }
+    /* Saving to flash takes up to ~2 s: answer "pending" now, the final 0x54 comes from uds_poll. */
+    server->clear_pending = true;
+    server->pending_repeat_ms = req->now_ms + UDS_PENDING_REPEAT_MS;
+    return UDS_NRC_RESPONSE_PENDING;
+}
+
 /* ---------- dispatch ---------- */
 
 static const uds_service_t services[] = {
     { UDS_SID_SESSION_CONTROL, handle_session_control, IN_ANY },
     { UDS_SID_ECU_RESET,       handle_ecu_reset,       IN_EXTENDED },
+    { UDS_SID_CLEAR_DTC,       handle_clear_dtc,       IN_ANY },
+    { UDS_SID_READ_DTC_INFO,   handle_read_dtc_info,   IN_ANY },
     { UDS_SID_READ_DID,        handle_read_did,        IN_ANY },
     { UDS_SID_TESTER_PRESENT,  handle_tester_present,  IN_ANY },
 };
@@ -263,13 +390,36 @@ size_t uds_process(uds_server_t *server, const uint8_t *req, size_t len, bool fu
     return write_negative(resp, capacity, sid, nrc);
 }
 
+static bool is_due(uint32_t now_ms, uint32_t deadline_ms)
+{
+    return (int32_t)(now_ms - deadline_ms) >= 0;
+}
+
+/* Final answer of a pending 0x14, or another 0x78 so the tester keeps waiting. */
+static size_t poll_pending_clear(uds_server_t *server, uint32_t now_ms, uint8_t *resp, size_t capacity)
+{
+    if (server->cfg.clear_done(server->cfg.ctx)) {
+        server->clear_pending = false;
+        if (capacity < 1u) {
+            return 0u;
+        }
+        resp[0] = (uint8_t)(UDS_SID_CLEAR_DTC + UDS_POSITIVE_OFFSET);
+        return 1u;
+    }
+    if (is_due(now_ms, server->pending_repeat_ms)) {
+        server->pending_repeat_ms = now_ms + UDS_PENDING_REPEAT_MS;
+        return write_negative(resp, capacity, UDS_SID_CLEAR_DTC, UDS_NRC_RESPONSE_PENDING);
+    }
+    return 0u;
+}
+
 size_t uds_poll(uds_server_t *server, uint32_t now_ms, uint8_t *resp, size_t capacity)
 {
-    (void)resp;
-    (void)capacity;
-    bool s3_expired = (int32_t)(now_ms - server->s3_deadline_ms) >= 0;
-    if (server->session != UDS_SESSION_DEFAULT && s3_expired) {
+    if (server->session != UDS_SESSION_DEFAULT && is_due(now_ms, server->s3_deadline_ms)) {
         server->session = UDS_SESSION_DEFAULT;
+    }
+    if (server->clear_pending) {
+        return poll_pending_clear(server, now_ms, resp, capacity);
     }
     return 0u;
 }

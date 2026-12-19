@@ -37,3 +37,4 @@ set(UDS_SOURCES
     ${CMAKE_SOURCE_DIR}/diag/src/dtc.c)
 add_unity_test(test_uds_core SOURCES ${UDS_SOURCES})
 add_unity_test(test_uds_22_11 SOURCES ${UDS_SOURCES} ${CMAKE_SOURCE_DIR}/diag/src/uds_dids.c)
+add_unity_test(test_uds_19_14 SOURCES ${UDS_SOURCES})
