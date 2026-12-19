@@ -24,3 +24,4 @@ add_unity_test(test_can_sched SOURCES ${CMAKE_SOURCE_DIR}/can_stack/src/can_sche
 add_unity_test(test_app_signals SOURCES ${CMAKE_SOURCE_DIR}/app/src/app_signals.c)
 add_unity_test(test_hb_monitor SOURCES ${CMAKE_SOURCE_DIR}/app/src/hb_monitor.c)
 add_unity_test(test_fsm SOURCES ${CMAKE_SOURCE_DIR}/app/src/fsm.c)
+add_unity_test(test_busoff_mgr SOURCES ${CMAKE_SOURCE_DIR}/can_stack/src/busoff_mgr.c)

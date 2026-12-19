@@ -1,0 +1,93 @@
+#include "unity.h"
+#include "busoff_mgr.h"
+
+static busoff_mgr_t mgr;
+
+void setUp(void)
+{
+    bo_init(&mgr);
+}
+
+void tearDown(void) {}
+
+/* One complete bus-off: starts at start_ms, recovered 200 ms later. */
+static void busoff_event(uint32_t start_ms)
+{
+    bo_poll(&mgr, true, start_ms);
+    bo_poll(&mgr, true, start_ms + 199u);
+    bo_poll(&mgr, false, start_ms + 200u);
+}
+
+static void test_recovery_after_100ms(void)
+{
+    TEST_ASSERT_EQUAL(BO_NONE, bo_poll(&mgr, true, 0u));
+    TEST_ASSERT_EQUAL(BO_NONE, bo_poll(&mgr, true, 99u));
+    TEST_ASSERT_EQUAL(BO_START_RECOVERY, bo_poll(&mgr, true, 100u));
+    TEST_ASSERT_EQUAL(BO_NONE, bo_poll(&mgr, true, 150u)); /* asked only once */
+}
+
+static void test_no_action_without_busoff(void)
+{
+    TEST_ASSERT_EQUAL(BO_NONE, bo_poll(&mgr, false, 1000u));
+    TEST_ASSERT_FALSE(bo_escalated(&mgr, 1000u));
+}
+
+static void test_third_busoff_within_60s_escalates_and_backoff_1000ms(void)
+{
+    busoff_event(0u);
+    busoff_event(10000u);
+    TEST_ASSERT_FALSE(bo_escalated(&mgr, 10300u));
+
+    TEST_ASSERT_EQUAL(BO_NONE, bo_poll(&mgr, true, 20000u));
+    TEST_ASSERT_TRUE(bo_escalated(&mgr, 20000u));
+    TEST_ASSERT_EQUAL(BO_NONE, bo_poll(&mgr, true, 20999u));
+    TEST_ASSERT_EQUAL(BO_START_RECOVERY, bo_poll(&mgr, true, 21000u));
+}
+
+static void test_busoffs_spread_over_61s_do_not_escalate(void)
+{
+    busoff_event(0u);
+    busoff_event(30500u);
+    busoff_event(61000u);
+    TEST_ASSERT_FALSE(bo_escalated(&mgr, 61300u));
+}
+
+static void test_escalation_clears_60s_after_last_busoff(void)
+{
+    busoff_event(0u);
+    busoff_event(10000u);
+    busoff_event(20000u);
+    TEST_ASSERT_TRUE(bo_escalated(&mgr, 79999u));
+    TEST_ASSERT_FALSE(bo_escalated(&mgr, 80000u));
+}
+
+static void test_single_busoff_long_after_escalation_does_not_escalate(void)
+{
+    busoff_event(0u);
+    busoff_event(10000u);
+    busoff_event(20000u);
+    busoff_event(200000u);
+    TEST_ASSERT_FALSE(bo_escalated(&mgr, 200100u));
+}
+
+static void test_total_counts_all(void)
+{
+    busoff_event(0u);
+    busoff_event(100000u);
+    busoff_event(200000u);
+    busoff_event(300000u);
+    TEST_ASSERT_EQUAL_UINT8(4, bo_total(&mgr));
+}
+
+int main(void)
+{
+    UNITY_BEGIN();
+    RUN_TEST(test_recovery_after_100ms);
+    RUN_TEST(test_no_action_without_busoff);
+    RUN_TEST(test_third_busoff_within_60s_escalates_and_backoff_1000ms);
+    RUN_TEST(test_busoffs_spread_over_61s_do_not_escalate);
+    RUN_TEST(test_escalation_clears_60s_after_last_busoff);
+    RUN_TEST(test_single_busoff_long_after_escalation_does_not_escalate);
+    RUN_TEST(test_total_counts_all);
+    return UNITY_END();
+}
