@@ -46,6 +46,7 @@ add_executable(stm32-canfd-uds-ecu.elf
     ${CMAKE_SOURCE_DIR}/bsp/src/bsp.c
     ${CMAKE_SOURCE_DIR}/bsp/src/bsp_clock.c
     ${CMAKE_SOURCE_DIR}/bsp/src/bsp_fdcan.c
+    ${CMAKE_SOURCE_DIR}/bsp/src/bsp_flash.c
     ${CMAKE_SOURCE_DIR}/bsp/src/stm32h7xx_hal_timebase_tim.c
     ${CMAKE_SOURCE_DIR}/bsp/src/stm32h7xx_it.c
     ${CMAKE_SOURCE_DIR}/bsp/src/syscalls.c
