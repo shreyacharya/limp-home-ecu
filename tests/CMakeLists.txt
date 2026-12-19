@@ -1,0 +1,19 @@
+include(${CMAKE_SOURCE_DIR}/cmake/host-warnings.cmake)
+
+# Unity itself is third-party code: build it without our strict warning set.
+add_library(unity STATIC ${CMAKE_SOURCE_DIR}/external/unity/src/unity.c)
+target_include_directories(unity PUBLIC ${CMAKE_SOURCE_DIR}/external/unity/src)
+
+# add_unity_test(<name> SOURCES <files...>)
+# Builds one test executable from tests/<name>.c plus the given production sources
+# and registers it with CTest.
+function(add_unity_test name)
+    cmake_parse_arguments(ARG "" "" "SOURCES" ${ARGN})
+    add_executable(${name} ${CMAKE_CURRENT_SOURCE_DIR}/${name}.c ${ARG_SOURCES})
+    target_include_directories(${name} PRIVATE ${PORTABLE_INCLUDE_DIRS} ${CMAKE_CURRENT_SOURCE_DIR}/fakes)
+    target_compile_options(${name} PRIVATE ${HOST_WARNING_FLAGS})
+    target_link_libraries(${name} PRIVATE unity)
+    add_test(NAME ${name} COMMAND ${name})
+endfunction()
+
+add_unity_test(test_crc32 SOURCES ${CMAKE_SOURCE_DIR}/diag/src/crc32.c)
