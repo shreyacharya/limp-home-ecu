@@ -1,0 +1,50 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  host-tests:
+    name: Host unit tests (gcc + Unity, -Werror)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Install build tools
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
+      - name: Configure
+        run: cmake --preset host
+      - name: Build
+        run: cmake --build --preset host
+      - name: Test
+        run: ctest --preset host
+
+  firmware:
+    name: Firmware build (arm-none-eabi-gcc, -Werror)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Install toolchain
+        run: sudo apt-get update && sudo apt-get install -y gcc-arm-none-eabi libnewlib-arm-none-eabi ninja-build
+      - name: Configure
+        run: cmake --preset fw
+      - name: Build
+        run: cmake --build --preset fw
+
+  hil-helpers:
+    name: HIL decode helpers (pytest, no hardware)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install pytest
+        run: pip install "pytest>=8"
+      - name: Test
+        working-directory: tools/hil
+        run: python -m pytest -q test_protocol.py

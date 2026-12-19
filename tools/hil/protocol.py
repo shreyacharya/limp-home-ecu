@@ -1,0 +1,83 @@
+"""Pure decoders for the ECU's CAN messages and UDS responses.
+
+No CAN library is imported here, so these helpers are unit-tested in CI
+without hardware. Byte layouts follow the design spec:
+CAN signals are little-endian, UDS DID values are big-endian.
+"""
+from dataclasses import dataclass, field
+from enum import IntEnum
+
+TASK_COUNT = 6
+ECU_STATUS_LEN = 64
+NEGATIVE_RESPONSE = 0x7F
+
+
+class EcuState(IntEnum):
+    NORMAL = 0
+    LIMP = 1
+    SAFE_OFF = 2
+
+
+@dataclass
+class EcuStatus:
+    """Decoded ECU_STATUS frame (ID 0x100)."""
+    state: EcuState
+    counter: int
+    output_pm: int
+    setpoint_pm: int
+    tec: int
+    rec: int
+    busoff_count: int
+    dtc_confirmed: int
+    max_exec_us: list = field(default_factory=list)
+    stack_hwm: list = field(default_factory=list)
+
+
+def _u16_le(data: bytes, offset: int) -> int:
+    return int.from_bytes(data[offset:offset + 2], "little")
+
+
+def decode_status(data: bytes) -> EcuStatus:
+    """Decode the 64-byte ECU_STATUS payload."""
+    if len(data) < ECU_STATUS_LEN:
+        raise ValueError(f"ECU_STATUS needs {ECU_STATUS_LEN} bytes, got {len(data)}")
+    task_stats = [data[10 + 4 * task: 14 + 4 * task] for task in range(TASK_COUNT)]
+    return EcuStatus(
+        state=EcuState(data[0]),
+        counter=data[1],
+        output_pm=_u16_le(data, 2),
+        setpoint_pm=_u16_le(data, 4),
+        tec=data[6],
+        rec=data[7],
+        busoff_count=data[8],
+        dtc_confirmed=data[9],
+        max_exec_us=[_u16_le(stats, 0) for stats in task_stats],
+        stack_hwm=[_u16_le(stats, 2) for stats in task_stats],
+    )
+
+
+def parse_negative(response: bytes):
+    """(sid, nrc) for a negative response, None for a positive one."""
+    if len(response) >= 3 and response[0] == NEGATIVE_RESPONSE:
+        return response[1], response[2]
+    return None
+
+
+def parse_19_02(response: bytes) -> list:
+    """[(dtc_code, status), ...] from a 0x19 0x02 response."""
+    if len(response) < 3 or response[0] != 0x59 or response[1] != 0x02:
+        raise ValueError(f"not a 19 02 positive response: {response.hex(' ')}")
+    records = response[3:]
+    return [
+        (int.from_bytes(records[i:i + 3], "big"), records[i + 3])
+        for i in range(0, len(records) - 3, 4)
+    ]
+
+
+def parse_did_u16_list(response: bytes, did: int) -> list:
+    """Big-endian u16 values of one DID from a 0x22 response."""
+    expected_header = bytes([0x62, did >> 8, did & 0xFF])
+    if response[:3] != expected_header:
+        raise ValueError(f"not a 22 {did:04X} response: {response.hex(' ')}")
+    values = response[3:]
+    return [int.from_bytes(values[i:i + 2], "big") for i in range(0, len(values) - 1, 2)]
