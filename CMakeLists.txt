@@ -8,6 +8,7 @@ set(CMAKE_C_EXTENSIONS OFF)
 
 # Portable layers (no HAL, no RTOS). Compiled into the firmware and into the host tests.
 set(PORTABLE_INCLUDE_DIRS
+    ${CMAKE_SOURCE_DIR}/common/include
     ${CMAKE_SOURCE_DIR}/can_stack/include
     ${CMAKE_SOURCE_DIR}/diag/include
     ${CMAKE_SOURCE_DIR}/app/include
