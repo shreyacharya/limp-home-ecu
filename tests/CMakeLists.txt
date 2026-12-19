@@ -26,3 +26,7 @@ add_unity_test(test_hb_monitor SOURCES ${CMAKE_SOURCE_DIR}/app/src/hb_monitor.c)
 add_unity_test(test_fsm SOURCES ${CMAKE_SOURCE_DIR}/app/src/fsm.c)
 add_unity_test(test_busoff_mgr SOURCES ${CMAKE_SOURCE_DIR}/can_stack/src/busoff_mgr.c)
 add_unity_test(test_dtc SOURCES ${CMAKE_SOURCE_DIR}/diag/src/dtc.c)
+add_unity_test(test_nvm_store SOURCES
+    ${CMAKE_SOURCE_DIR}/diag/src/nvm_store.c
+    ${CMAKE_SOURCE_DIR}/diag/src/crc32.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/fakes/fake_flash.c)
