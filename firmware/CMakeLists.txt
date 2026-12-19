@@ -45,11 +45,13 @@ target_compile_options(vendor PRIVATE -w)   # third-party code: not ours to fix
 add_executable(stm32-canfd-uds-ecu.elf
     ${CMAKE_SOURCE_DIR}/bsp/src/bsp.c
     ${CMAKE_SOURCE_DIR}/bsp/src/bsp_clock.c
+    ${CMAKE_SOURCE_DIR}/bsp/src/bsp_fdcan.c
     ${CMAKE_SOURCE_DIR}/bsp/src/stm32h7xx_hal_timebase_tim.c
     ${CMAKE_SOURCE_DIR}/bsp/src/stm32h7xx_it.c
     ${CMAKE_SOURCE_DIR}/bsp/src/syscalls.c
     ${CMAKE_SOURCE_DIR}/app/rtos/main.c
     ${CMAKE_SOURCE_DIR}/app/rtos/tasks.c
+    ${CMAKE_SOURCE_DIR}/app/rtos/loopback_demo.c
     ${CMAKE_SOURCE_DIR}/app/rtos/rtos_hooks.c
 )
 target_include_directories(stm32-canfd-uds-ecu.elf PRIVATE

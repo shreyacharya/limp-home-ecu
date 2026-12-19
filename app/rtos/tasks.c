@@ -6,6 +6,7 @@
  * of spec §8 are added here as their drivers are wired to the board.
  */
 #include "bsp.h"
+#include "loopback_demo.h"
 #include "tasks.h"
 #include "FreeRTOS.h"
 #include "task.h"
@@ -34,5 +35,6 @@ static void alive_task(void *arg)
 void tasks_start(void)
 {
     (void)xTaskCreateStatic(alive_task, "Alive", ALIVE_STACK_WORDS, NULL, ALIVE_PRIORITY, alive_stack, &alive_tcb);
+    loopback_demo_start();
     vTaskStartScheduler();
 }
