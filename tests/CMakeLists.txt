@@ -52,3 +52,8 @@ add_unity_test(test_diag_store SOURCES
     ${CMAKE_SOURCE_DIR}/diag/src/crc32.c
     ${CMAKE_SOURCE_DIR}/diag/src/dtc.c
     ${CMAKE_SOURCE_DIR}/tests/fakes/fake_flash.c)
+add_unity_test(test_diag_link SOURCES
+    ${CMAKE_SOURCE_DIR}/diag/src/diag_link.c
+    ${CMAKE_SOURCE_DIR}/can_stack/src/isotp.c
+    ${CMAKE_SOURCE_DIR}/can_stack/src/can_dlc.c
+    ${UDS_SOURCES})
