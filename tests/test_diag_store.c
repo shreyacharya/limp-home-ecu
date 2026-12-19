@@ -114,6 +114,46 @@ static void test_save_running_when_clear_arrives_does_not_finish_the_clear(void)
     TEST_ASSERT_TRUE(diag_store_save_pending(&store));
 }
 
+static void test_dtc_change_during_the_flash_write_stays_queued(void)
+{
+    diag_store_boot(&store, fake_flash_ops(&flash), 50);
+    diag_store_request_save(&store);
+    diag_save_job_t job;
+    TEST_ASSERT_TRUE(diag_store_begin_save(&store, &job));
+
+    confirm_dtc(&store, DTC_IDX_PEER_TIMEOUT);          /* the Ctrl task runs while flash is written */
+    diag_store_request_save(&store);
+    TEST_ASSERT_TRUE(diag_store_write(&store, &job));
+    diag_store_end_save(&store, &job, true);
+
+    TEST_ASSERT_TRUE(diag_store_save_pending(&store));
+    TEST_ASSERT_TRUE(diag_store_run_save(&store));
+    reboot();
+    TEST_ASSERT_EQUAL_HEX8(DTC_ST_PDTC | DTC_ST_CDTC, dtc_status(diag_store_dtcs(&store), DTC_IDX_PEER_TIMEOUT));
+}
+
+static void test_clear_arriving_during_a_write_is_finished_by_the_next_save(void)
+{
+    diag_store_boot(&store, fake_flash_ops(&flash), 50);
+    diag_store_request_save(&store);
+    diag_save_job_t job;
+    TEST_ASSERT_TRUE(diag_store_begin_save(&store, &job));
+    TEST_ASSERT_TRUE(diag_store_start_clear(&store));
+    TEST_ASSERT_TRUE(diag_store_write(&store, &job));
+    diag_store_end_save(&store, &job, true);
+    TEST_ASSERT_EQUAL(UDS_CLEAR_PENDING, diag_store_clear_status(&store));
+
+    TEST_ASSERT_TRUE(diag_store_run_save(&store));
+    TEST_ASSERT_EQUAL(UDS_CLEAR_OK, diag_store_clear_status(&store));
+}
+
+static void test_begin_save_without_request_returns_false(void)
+{
+    diag_store_boot(&store, fake_flash_ops(&flash), 50);
+    diag_save_job_t job;
+    TEST_ASSERT_FALSE(diag_store_begin_save(&store, &job));
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -124,5 +164,8 @@ int main(void)
     RUN_TEST(test_clear_is_pending_until_the_save_finishes);
     RUN_TEST(test_clear_reports_failed_when_flash_fails);
     RUN_TEST(test_save_running_when_clear_arrives_does_not_finish_the_clear);
+    RUN_TEST(test_dtc_change_during_the_flash_write_stays_queued);
+    RUN_TEST(test_clear_arriving_during_a_write_is_finished_by_the_next_save);
+    RUN_TEST(test_begin_save_without_request_returns_false);
     return UNITY_END();
 }

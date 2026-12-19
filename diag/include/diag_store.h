@@ -24,6 +24,13 @@ typedef struct {
     uds_clear_status_t clear_status;
 } diag_store_t;
 
+/** One save, split so the slow flash write can run without holding the DTC lock. */
+typedef struct {
+    uint8_t payload[DTC_PERSIST_SIZE];
+    size_t  len;
+    bool    finishes_clear;   /**< This save carries a 0x14 clear. */
+} diag_save_job_t;
+
 /**
  * Load the DTCs from flash. If no copy is usable although one held data,
  * DTC_NVM_INVALID is confirmed (with a freeze frame stamped @p now_ms) and saved.
@@ -39,6 +46,19 @@ bool diag_store_save_pending(const diag_store_t *store);
 
 /** Write the DTCs if a save was requested. Returns false only if a save ran and failed. */
 bool diag_store_run_save(diag_store_t *store);
+
+/* The same save in three steps, for the Nvm task:
+ *   lock; begin; unlock;  write (slow: erases flash);  lock; end; unlock.
+ * Changes and clears that arrive during the write stay queued for the next save. */
+
+/** Snapshot the DTCs if a save was requested. False = nothing to save. */
+bool diag_store_begin_save(diag_store_t *store, diag_save_job_t *job);
+
+/** Write a snapshot to flash. Touches only the NVM state, which belongs to the Nvm task. */
+bool diag_store_write(diag_store_t *store, const diag_save_job_t *job);
+
+/** Record the outcome (finishes a pending 0x14 clear). */
+void diag_store_end_save(diag_store_t *store, const diag_save_job_t *job, bool saved);
 
 /** uds_cfg_t.start_clear: clear every DTC and queue the save. @p ctx is the diag_store_t. */
 bool diag_store_start_clear(void *ctx);

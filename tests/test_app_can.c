@@ -195,6 +195,26 @@ static void test_state_change_sends_one_event_frame(void)
     TEST_ASSERT_EQUAL(1, count_sent(MSG_ID_ECU_EVENT));
 }
 
+static void fake_task_stats(uint16_t max_exec_us[RT_TASK_COUNT], uint16_t stack_hwm[RT_TASK_COUNT], void *ctx)
+{
+    (void)ctx;
+    for (uint8_t task = 0; task < RT_TASK_COUNT; task++) {
+        max_exec_us[task] = (uint16_t)(0x0100u + task);
+        stack_hwm[task] = (uint16_t)(0x0200u + task);
+    }
+}
+
+static void test_status_carries_task_stats_from_the_source(void)
+{
+    app_can_set_stats_source(&can, fake_task_stats, NULL);
+    run_com_for(20);
+    const can_frame_t *status = last_sent(MSG_ID_ECU_STATUS);
+    const uint8_t first_task[] = { 0x00, 0x01, 0x00, 0x02 };        /* max 0x0100, hwm 0x0200, LE */
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(first_task, &status->data[10], sizeof first_task);
+    const uint8_t last_task[] = { 0x05, 0x01, 0x05, 0x02 };
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(last_task, &status->data[30], sizeof last_task);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -208,5 +228,6 @@ int main(void)
     RUN_TEST(test_counters_roll_once_per_frame);
     RUN_TEST(test_status_carries_the_control_state);
     RUN_TEST(test_state_change_sends_one_event_frame);
+    RUN_TEST(test_status_carries_task_stats_from_the_source);
     return UNITY_END();
 }
