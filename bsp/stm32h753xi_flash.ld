@@ -73,6 +73,14 @@ SECTIONS
     __bss_end__ = _ebss;
   } >RAM_D1
 
+  /* Not copied or cleared at start-up: keeps the watchdog record across a reset. */
+  .noinit (NOLOAD) :
+  {
+    . = ALIGN(4);
+    *(.noinit) *(.noinit*)
+    . = ALIGN(4);
+  } >RAM_D1
+
   ._user_heap_stack :
   {
     . = ALIGN(8);
