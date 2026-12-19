@@ -7,18 +7,21 @@
 #include "stm32h7xx_hal.h"
 
 /*
- * PLL1 runs from a 16 MHz reference: VCO = 16 MHz x 50 = 800 MHz,
- * P = 2 -> 400 MHz SYSCLK, Q = 10 -> 80 MHz FDCAN kernel clock.
+ * VCO = 800 MHz, P = 2 -> 400 MHz SYSCLK, Q = 10 -> 80 MHz FDCAN kernel clock.
+ * HSE 25 MHz: M = 5  -> 5 MHz reference  x N 160.
+ * HSI 64 MHz: M = 4  -> 16 MHz reference x N 50.
  */
-#define PLL_REF_HZ  16000000UL
-
 #if BOARD_USE_HSE
+_Static_assert(HSE_VALUE == 25000000UL, "PLL1 settings below assume a 25 MHz crystal");
 #define PLL_SOURCE  RCC_PLLSOURCE_HSE
-#define PLL_M       (HSE_VALUE / PLL_REF_HZ)
-_Static_assert(HSE_VALUE % PLL_REF_HZ == 0, "HSE must be a multiple of 16 MHz, or adjust PLL_M/N");
+#define PLL_M       5u
+#define PLL_N       160u
+#define PLL_RANGE   RCC_PLL1VCIRANGE_2   /* 4..8 MHz reference */
 #else
 #define PLL_SOURCE  RCC_PLLSOURCE_HSI
-#define PLL_M       (HSI_VALUE / PLL_REF_HZ)   /* 64 MHz / 4 */
+#define PLL_M       4u
+#define PLL_N       50u
+#define PLL_RANGE   RCC_PLL1VCIRANGE_3   /* 8..16 MHz reference */
 #endif
 
 static void configure_oscillator_and_pll(void)
@@ -35,11 +38,11 @@ static void configure_oscillator_and_pll(void)
     osc.PLL.PLLState = RCC_PLL_ON;
     osc.PLL.PLLSource = PLL_SOURCE;
     osc.PLL.PLLM = PLL_M;
-    osc.PLL.PLLN = 50;
+    osc.PLL.PLLN = PLL_N;
     osc.PLL.PLLP = 2;
     osc.PLL.PLLQ = 10;
     osc.PLL.PLLR = 2;
-    osc.PLL.PLLRGE = RCC_PLL1VCIRANGE_3;     /* 8..16 MHz reference */
+    osc.PLL.PLLRGE = PLL_RANGE;
     osc.PLL.PLLVCOSEL = RCC_PLL1VCOWIDE;
     osc.PLL.PLLFRACN = 0;
     if (HAL_RCC_OscConfig(&osc) != HAL_OK) {

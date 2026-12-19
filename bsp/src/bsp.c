@@ -26,6 +26,55 @@ void bsp_fatal(void)
     }
 }
 
+#if BOARD_HAS_LOG_UART
+static UART_HandleTypeDef log_uart;
+
+static void log_uart_init(void)
+{
+    __HAL_RCC_GPIOE_CLK_ENABLE();
+    __HAL_RCC_UART8_CLK_ENABLE();   /* kernel clock: PCLK1 (reset default) */
+
+    GPIO_InitTypeDef pins = {0};
+    pins.Pin = BOARD_LOG_TX_PIN | BOARD_LOG_RX_PIN;
+    pins.Mode = GPIO_MODE_AF_PP;
+    pins.Pull = GPIO_PULLUP;
+    pins.Speed = GPIO_SPEED_FREQ_LOW;
+    pins.Alternate = BOARD_LOG_AF;
+    HAL_GPIO_Init(BOARD_LOG_TX_PORT, &pins);
+
+    log_uart.Instance = BOARD_LOG_UART;
+    log_uart.Init.BaudRate = BOARD_LOG_BAUD;
+    log_uart.Init.WordLength = UART_WORDLENGTH_8B;
+    log_uart.Init.StopBits = UART_STOPBITS_1;
+    log_uart.Init.Parity = UART_PARITY_NONE;
+    log_uart.Init.Mode = UART_MODE_TX_RX;
+    log_uart.Init.HwFlowCtl = UART_HWCONTROL_NONE;
+    log_uart.Init.OverSampling = UART_OVERSAMPLING_16;
+    if (HAL_UART_Init(&log_uart) != HAL_OK) {
+        bsp_fatal();
+    }
+}
+#endif
+
+#if BOARD_HAS_LEDS
+static void leds_init(void)
+{
+    __HAL_RCC_GPIOD_CLK_ENABLE();
+    __HAL_RCC_GPIOI_CLK_ENABLE();
+    HAL_GPIO_WritePin(BOARD_LED_LIMP_PORT, BOARD_LED_LIMP_PIN, GPIO_PIN_RESET);
+    HAL_GPIO_WritePin(BOARD_LED_SAFE_PORT, BOARD_LED_SAFE_PIN, GPIO_PIN_RESET);
+
+    GPIO_InitTypeDef pins = {0};
+    pins.Mode = GPIO_MODE_OUTPUT_PP;
+    pins.Pull = GPIO_NOPULL;
+    pins.Speed = GPIO_SPEED_FREQ_LOW;
+    pins.Pin = BOARD_LED_LIMP_PIN;
+    HAL_GPIO_Init(BOARD_LED_LIMP_PORT, &pins);
+    pins.Pin = BOARD_LED_SAFE_PIN;
+    HAL_GPIO_Init(BOARD_LED_SAFE_PORT, &pins);
+}
+#endif
+
 void bsp_init(void)
 {
     SCB_EnableICache();   /* D-cache stays off (spec §4) */
@@ -33,6 +82,12 @@ void bsp_init(void)
         bsp_fatal();
     }
     bsp_clock_init();
+#if BOARD_HAS_LOG_UART
+    log_uart_init();
+#endif
+#if BOARD_HAS_LEDS
+    leds_init();
+#endif
 }
 
 static void log_ring_write(const char *text, size_t len)
@@ -57,15 +112,30 @@ void bsp_log(const char *fmt, ...)
     line[used++] = '\r';
     line[used++] = '\n';
 
-    taskENTER_CRITICAL();
+    bool scheduler_running = xTaskGetSchedulerState() != taskSCHEDULER_NOT_STARTED;
+    if (scheduler_running) {
+        taskENTER_CRITICAL();
+    }
     log_ring_write(line, used);
-    taskEXIT_CRITICAL();
+    if (scheduler_running) {
+        taskEXIT_CRITICAL();
+    }
+#if BOARD_HAS_LOG_UART
+    /* Blocking, about 87 us per byte. A line from another task meanwhile gets HAL_BUSY
+     * and reaches only the RAM ring; a log mutex comes with the task wiring. */
+    (void)HAL_UART_Transmit(&log_uart, (const uint8_t *)line, (uint16_t)used, 100u);
+#endif
 }
 
 void bsp_led_set(bsp_led_t led, bool on)
 {
 #if BOARD_HAS_LEDS
-#error "bsp_led_set: add the LED pins from the schematic"
+    GPIO_PinState state = on ? GPIO_PIN_SET : GPIO_PIN_RESET;
+    if (led == BSP_LED_LIMP) {
+        HAL_GPIO_WritePin(BOARD_LED_LIMP_PORT, BOARD_LED_LIMP_PIN, state);
+    } else {
+        HAL_GPIO_WritePin(BOARD_LED_SAFE_PORT, BOARD_LED_SAFE_PIN, state);
+    }
 #else
     (void)led;
     (void)on;
@@ -74,11 +144,9 @@ void bsp_led_set(bsp_led_t led, bool on)
 
 void bsp_output_set_permille(uint16_t permille)
 {
-#if BOARD_HAS_LEDS
-#error "bsp_output_set_permille: add the PWM pin from the schematic"
-#else
+    /* No LED of this board sits on a timer channel: the output level is visible in
+     * ECU_STATUS only. (The WS2812 on PI7 / TIM8_CH3 could show it later.) */
     (void)permille;
-#endif
 }
 
 uint32_t bsp_millis(void)

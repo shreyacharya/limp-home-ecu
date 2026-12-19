@@ -24,7 +24,7 @@ void bsp_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 
 void bsp_led_set(bsp_led_t led, bool on);
 
-/** Output level in per mille (0..1000), shown as PWM duty. */
+/** Output level in per mille (0..1000). This board has no PWM LED: reported in ECU_STATUS only. */
 void bsp_output_set_permille(uint16_t permille);
 
 /** Milliseconds since boot (the RTOS tick once the scheduler runs). */
