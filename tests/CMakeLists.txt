@@ -40,3 +40,33 @@ add_unity_test(test_uds_22_11 SOURCES ${UDS_SOURCES} ${CMAKE_SOURCE_DIR}/diag/sr
 add_unity_test(test_uds_19_14 SOURCES ${UDS_SOURCES})
 add_unity_test(test_wdg_supervisor SOURCES ${CMAKE_SOURCE_DIR}/app/src/wdg_supervisor.c)
 add_unity_test(test_rt_stats SOURCES ${CMAKE_SOURCE_DIR}/app/src/rt_stats.c)
+add_unity_test(test_app_ctrl SOURCES
+    ${CMAKE_SOURCE_DIR}/app/src/app_ctrl.c
+    ${CMAKE_SOURCE_DIR}/app/src/hb_monitor.c
+    ${CMAKE_SOURCE_DIR}/app/src/fsm.c
+    ${CMAKE_SOURCE_DIR}/can_stack/src/busoff_mgr.c
+    ${CMAKE_SOURCE_DIR}/diag/src/dtc.c)
+add_unity_test(test_diag_store SOURCES
+    ${CMAKE_SOURCE_DIR}/diag/src/diag_store.c
+    ${CMAKE_SOURCE_DIR}/diag/src/nvm_store.c
+    ${CMAKE_SOURCE_DIR}/diag/src/crc32.c
+    ${CMAKE_SOURCE_DIR}/diag/src/dtc.c
+    ${CMAKE_SOURCE_DIR}/tests/fakes/fake_flash.c)
+add_unity_test(test_diag_link SOURCES
+    ${CMAKE_SOURCE_DIR}/diag/src/diag_link.c
+    ${CMAKE_SOURCE_DIR}/can_stack/src/isotp.c
+    ${CMAKE_SOURCE_DIR}/can_stack/src/can_dlc.c
+    ${UDS_SOURCES})
+add_unity_test(test_app_can SOURCES
+    ${CMAKE_SOURCE_DIR}/app/src/app_can.c
+    ${CMAKE_SOURCE_DIR}/app/src/app_ctrl.c
+    ${CMAKE_SOURCE_DIR}/app/src/app_signals.c
+    ${CMAKE_SOURCE_DIR}/app/src/hb_monitor.c
+    ${CMAKE_SOURCE_DIR}/app/src/fsm.c
+    ${CMAKE_SOURCE_DIR}/can_stack/src/busoff_mgr.c
+    ${CMAKE_SOURCE_DIR}/can_stack/src/can_router.c
+    ${CMAKE_SOURCE_DIR}/can_stack/src/can_sched.c
+    ${CMAKE_SOURCE_DIR}/can_stack/src/isotp.c
+    ${CMAKE_SOURCE_DIR}/can_stack/src/can_dlc.c
+    ${CMAKE_SOURCE_DIR}/diag/src/diag_link.c
+    ${UDS_SOURCES})
