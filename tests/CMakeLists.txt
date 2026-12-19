@@ -46,3 +46,9 @@ add_unity_test(test_app_ctrl SOURCES
     ${CMAKE_SOURCE_DIR}/app/src/fsm.c
     ${CMAKE_SOURCE_DIR}/can_stack/src/busoff_mgr.c
     ${CMAKE_SOURCE_DIR}/diag/src/dtc.c)
+add_unity_test(test_diag_store SOURCES
+    ${CMAKE_SOURCE_DIR}/diag/src/diag_store.c
+    ${CMAKE_SOURCE_DIR}/diag/src/nvm_store.c
+    ${CMAKE_SOURCE_DIR}/diag/src/crc32.c
+    ${CMAKE_SOURCE_DIR}/diag/src/dtc.c
+    ${CMAKE_SOURCE_DIR}/tests/fakes/fake_flash.c)
