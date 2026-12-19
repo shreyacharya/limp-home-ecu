@@ -136,10 +136,75 @@ static uint8_t handle_tester_present(uds_server_t *server, const uds_request_t *
     return resp_append_byte(resp, 0x00u) ? UDS_NRC_POSITIVE : UDS_NRC_RESPONSE_TOO_LONG;
 }
 
+/* ---------- 0x11 ECUReset ---------- */
+
+#define RESET_HARD 0x01u
+#define RESET_SOFT 0x03u
+
+static uint8_t handle_ecu_reset(uds_server_t *server, const uds_request_t *req, uds_response_t *resp)
+{
+    if (req->len < 2u) {
+        return UDS_NRC_INCORRECT_LENGTH;
+    }
+    uint8_t reset_type = take_subfunction(req, resp);
+    if (reset_type != RESET_HARD && reset_type != RESET_SOFT) {
+        return UDS_NRC_SUBFUNCTION_NOT_SUPPORTED;
+    }
+    if (req->len != 2u) {
+        return UDS_NRC_INCORRECT_LENGTH;
+    }
+    /* The reset happens after the response has left the ECU (uds_on_response_sent). */
+    server->reset_pending = true;
+    server->reset_type = reset_type;
+    return resp_append_byte(resp, reset_type) ? UDS_NRC_POSITIVE : UDS_NRC_RESPONSE_TOO_LONG;
+}
+
+/* ---------- 0x22 ReadDataByIdentifier ---------- */
+
+#define DID_READ_BUFFER 64u
+
+static const uds_did_t *find_did(const uds_server_t *server, uint16_t did)
+{
+    for (uint8_t i = 0; i < server->cfg.did_count; i++) {
+        if (server->cfg.dids[i].did == did) {
+            return &server->cfg.dids[i];
+        }
+    }
+    return NULL;
+}
+
+static uint8_t handle_read_did(uds_server_t *server, const uds_request_t *req, uds_response_t *resp)
+{
+    /* SID followed by one or more 2-byte identifiers. */
+    if (req->len < 3u || (req->len - 1u) % 2u != 0u) {
+        return UDS_NRC_INCORRECT_LENGTH;
+    }
+
+    bool any_known = false;
+    for (size_t pos = 1u; pos < req->len; pos += 2u) {
+        uint16_t did = (uint16_t)((req->data[pos] << 8) | req->data[pos + 1u]);
+        const uds_did_t *entry = find_did(server, did);
+        if (entry == NULL) {
+            continue; /* ISO 14229: unknown DIDs are skipped if at least one is known */
+        }
+        any_known = true;
+
+        uint8_t value[DID_READ_BUFFER];
+        size_t value_len = entry->read(value, sizeof value, entry->ctx);
+        const uint8_t did_bytes[2] = { req->data[pos], req->data[pos + 1u] };
+        if (!resp_append(resp, did_bytes, 2u) || !resp_append(resp, value, value_len)) {
+            return UDS_NRC_RESPONSE_TOO_LONG;
+        }
+    }
+    return any_known ? UDS_NRC_POSITIVE : UDS_NRC_REQUEST_OUT_OF_RANGE;
+}
+
 /* ---------- dispatch ---------- */
 
 static const uds_service_t services[] = {
     { UDS_SID_SESSION_CONTROL, handle_session_control, IN_ANY },
+    { UDS_SID_ECU_RESET,       handle_ecu_reset,       IN_EXTENDED },
+    { UDS_SID_READ_DID,        handle_read_did,        IN_ANY },
     { UDS_SID_TESTER_PRESENT,  handle_tester_present,  IN_ANY },
 };
 
@@ -185,8 +250,13 @@ size_t uds_process(uds_server_t *server, const uint8_t *req, size_t len, bool fu
     }
 
     if (nrc == UDS_NRC_POSITIVE) {
-        return response.suppress ? 0u : response.len;
+        if (response.suppress) {
+            uds_on_response_sent(server); /* nothing will be sent: act on a pending reset now */
+            return 0u;
+        }
+        return response.len;
     }
+    server->reset_pending = false;
     if (functional && nrc_suppressed_for_functional(nrc)) {
         return 0u;
     }
@@ -206,5 +276,11 @@ size_t uds_poll(uds_server_t *server, uint32_t now_ms, uint8_t *resp, size_t cap
 
 void uds_on_response_sent(uds_server_t *server)
 {
-    (void)server;
+    if (!server->reset_pending) {
+        return;
+    }
+    server->reset_pending = false;
+    if (server->cfg.request_reset != NULL) {
+        server->cfg.request_reset(server->reset_type, server->cfg.ctx);
+    }
 }
