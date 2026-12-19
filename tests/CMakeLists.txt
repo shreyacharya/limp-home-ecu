@@ -32,3 +32,7 @@ add_unity_test(test_nvm_store SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/fakes/fake_flash.c)
 add_unity_test(test_isotp_rx SOURCES ${CMAKE_SOURCE_DIR}/can_stack/src/isotp.c ${CMAKE_SOURCE_DIR}/can_stack/src/can_dlc.c)
 add_unity_test(test_isotp_tx SOURCES ${CMAKE_SOURCE_DIR}/can_stack/src/isotp.c ${CMAKE_SOURCE_DIR}/can_stack/src/can_dlc.c)
+set(UDS_SOURCES
+    ${CMAKE_SOURCE_DIR}/diag/src/uds_server.c
+    ${CMAKE_SOURCE_DIR}/diag/src/dtc.c)
+add_unity_test(test_uds_core SOURCES ${UDS_SOURCES})
