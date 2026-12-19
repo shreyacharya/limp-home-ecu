@@ -28,6 +28,7 @@ typedef struct {
     uint32_t last_fresh_ms; /**< Time of the last heartbeat with a new counter. */
     uint8_t  last_counter;
     bool     seen;          /**< At least one heartbeat received. */
+    bool     timed_out;     /**< Latched until a fresh heartbeat: survives the 32-bit ms wrap. */
 } hb_monitor_t;
 
 void hb_init(hb_monitor_t *monitor, uint32_t timeout_ms, uint32_t grace_ms, uint32_t now_ms);
@@ -35,6 +36,7 @@ void hb_init(hb_monitor_t *monitor, uint32_t timeout_ms, uint32_t grace_ms, uint
 /** Feed a received heartbeat. A repeated counter does not refresh the timer. */
 void hb_on_rx(hb_monitor_t *monitor, uint8_t counter, uint32_t now_ms);
 
-hb_status_t hb_poll(const hb_monitor_t *monitor, uint32_t now_ms);
+/** Call every control step. Once timed out, stays HB_TIMEOUT until a fresh heartbeat arrives. */
+hb_status_t hb_poll(hb_monitor_t *monitor, uint32_t now_ms);
 
 #endif /* HB_MONITOR_H */

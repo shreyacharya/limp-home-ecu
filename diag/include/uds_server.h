@@ -36,6 +36,7 @@
 #define UDS_NRC_RESPONSE_TOO_LONG             0x14u
 #define UDS_NRC_CONDITIONS_NOT_CORRECT        0x22u
 #define UDS_NRC_REQUEST_OUT_OF_RANGE          0x31u
+#define UDS_NRC_GENERAL_PROGRAMMING_FAILURE   0x72u
 #define UDS_NRC_RESPONSE_PENDING              0x78u
 #define UDS_NRC_SUBFUNCTION_NOT_IN_SESSION    0x7Eu
 #define UDS_NRC_SERVICE_NOT_IN_SESSION        0x7Fu
@@ -51,6 +52,13 @@ typedef enum {
     UDS_SESSION_EXTENDED = 0x03
 } uds_session_t;
 
+/** Progress of the NVM save behind a 0x14 clear. */
+typedef enum {
+    UDS_CLEAR_PENDING,
+    UDS_CLEAR_OK,
+    UDS_CLEAR_FAILED
+} uds_clear_status_t;
+
 /** One readable data identifier. read() fills @p out and returns the byte count. */
 typedef struct {
     uint16_t did;
@@ -65,7 +73,7 @@ typedef struct {
     dtc_mgr_t       *dtc;                                 /**< for 0x19 and 0x14 */
     void (*request_reset)(uint8_t reset_type, void *ctx); /**< called after the 0x11 response is sent */
     bool (*start_clear)(void *ctx);                       /**< clear DTCs, queue the NVM save; false = busy */
-    bool (*clear_done)(void *ctx);                        /**< true once that save has finished */
+    uds_clear_status_t (*clear_status)(void *ctx);        /**< progress of that save */
     void *ctx;
 } uds_cfg_t;
 

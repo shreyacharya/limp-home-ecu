@@ -70,6 +70,24 @@ static void test_single_busoff_long_after_escalation_does_not_escalate(void)
     TEST_ASSERT_FALSE(bo_escalated(&mgr, 200100u));
 }
 
+static void test_escalation_does_not_return_after_u32_wrap(void)
+{
+    busoff_event(1000u);
+    busoff_event(2000u);
+    busoff_event(3000u);
+    bo_poll(&mgr, false, 3000u + BO_WINDOW_MS + 1000u); /* periodic poll on a healthy bus */
+    TEST_ASSERT_FALSE(bo_escalated(&mgr, 3000u + 500u)); /* 2^32 ms later: same low bits */
+}
+
+static void test_stale_history_does_not_escalate_after_u32_wrap(void)
+{
+    busoff_event(0u);
+    busoff_event(1000u);
+    bo_poll(&mgr, false, 70000u);
+    busoff_event(2000u); /* 2^32 ms after day 0: aliases into the old window */
+    TEST_ASSERT_FALSE(bo_escalated(&mgr, 2300u));
+}
+
 static void test_total_counts_all(void)
 {
     busoff_event(0u);
@@ -88,6 +106,8 @@ int main(void)
     RUN_TEST(test_busoffs_spread_over_61s_do_not_escalate);
     RUN_TEST(test_escalation_clears_60s_after_last_busoff);
     RUN_TEST(test_single_busoff_long_after_escalation_does_not_escalate);
+    RUN_TEST(test_escalation_does_not_return_after_u32_wrap);
+    RUN_TEST(test_stale_history_does_not_escalate_after_u32_wrap);
     RUN_TEST(test_total_counts_all);
     return UNITY_END();
 }

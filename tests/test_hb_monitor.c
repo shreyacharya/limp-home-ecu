@@ -64,6 +64,19 @@ static void test_works_across_u32_wrap(void)
     TEST_ASSERT_EQUAL(HB_TIMEOUT, hb_poll(&monitor, start + 0x80u + 300u));
 }
 
+static void test_timeout_stays_latched_after_u32_wrap(void)
+{
+    hb_on_rx(&monitor, 1, 5000u);
+    TEST_ASSERT_EQUAL(HB_TIMEOUT, hb_poll(&monitor, 5300u));
+    TEST_ASSERT_EQUAL(HB_TIMEOUT, hb_poll(&monitor, 5000u + 100u)); /* 2^32 ms of silence later */
+}
+
+static void test_never_seen_timeout_stays_latched_after_u32_wrap(void)
+{
+    TEST_ASSERT_EQUAL(HB_TIMEOUT, hb_poll(&monitor, 1000u));
+    TEST_ASSERT_EQUAL(HB_TIMEOUT, hb_poll(&monitor, 500u)); /* wrapped back into the grace time */
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -74,5 +87,7 @@ int main(void)
     RUN_TEST(test_counter_wrap_255_to_0_is_fresh);
     RUN_TEST(test_recovers_to_ok_on_fresh_frame);
     RUN_TEST(test_works_across_u32_wrap);
+    RUN_TEST(test_timeout_stays_latched_after_u32_wrap);
+    RUN_TEST(test_never_seen_timeout_stays_latched_after_u32_wrap);
     return UNITY_END();
 }

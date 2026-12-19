@@ -33,6 +33,21 @@ static void record_busoff(busoff_mgr_t *mgr, uint32_t now_ms)
     mgr->escalated = was_escalated || three_within_window;
 }
 
+/* Forget bus-offs older than the window and end the escalation with the last of them.
+ * Done actively in every poll, so no stale timestamp lives long enough to alias after
+ * the 32-bit millisecond counter wraps (49.7 days). */
+static void expire_old_busoffs(busoff_mgr_t *mgr, uint32_t now_ms)
+{
+    uint8_t recent = 0;
+    while (recent < mgr->history_count && elapsed_ms(now_ms, mgr->history_ms[recent]) < BO_WINDOW_MS) {
+        recent++;
+    }
+    mgr->history_count = recent;
+    if (recent == 0u) {
+        mgr->escalated = false;
+    }
+}
+
 void bo_init(busoff_mgr_t *mgr)
 {
     memset(mgr, 0, sizeof *mgr);
@@ -40,6 +55,8 @@ void bo_init(busoff_mgr_t *mgr)
 
 bo_action_t bo_poll(busoff_mgr_t *mgr, bool bus_off_now, uint32_t now_ms)
 {
+    expire_old_busoffs(mgr, now_ms);
+
     if (!bus_off_now) {
         mgr->in_busoff = false;
         return BO_NONE;

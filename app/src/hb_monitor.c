@@ -27,16 +27,20 @@ void hb_on_rx(hb_monitor_t *monitor, uint8_t counter, uint32_t now_ms)
         return;
     }
     monitor->seen = true;
+    monitor->timed_out = false;
     monitor->last_counter = counter;
     monitor->last_fresh_ms = now_ms;
 }
 
-hb_status_t hb_poll(const hb_monitor_t *monitor, uint32_t now_ms)
+hb_status_t hb_poll(hb_monitor_t *monitor, uint32_t now_ms)
 {
-    if (!monitor->seen) {
-        bool grace_over = elapsed_ms(now_ms, monitor->start_ms) >= monitor->grace_ms;
-        return grace_over ? HB_TIMEOUT : HB_WAITING;
+    if (monitor->timed_out) {
+        return HB_TIMEOUT;
     }
-    bool timed_out = elapsed_ms(now_ms, monitor->last_fresh_ms) >= monitor->timeout_ms;
-    return timed_out ? HB_TIMEOUT : HB_OK;
+    if (!monitor->seen) {
+        monitor->timed_out = elapsed_ms(now_ms, monitor->start_ms) >= monitor->grace_ms;
+        return monitor->timed_out ? HB_TIMEOUT : HB_WAITING;
+    }
+    monitor->timed_out = elapsed_ms(now_ms, monitor->last_fresh_ms) >= monitor->timeout_ms;
+    return monitor->timed_out ? HB_TIMEOUT : HB_OK;
 }

@@ -7,7 +7,7 @@ static freeze_frame_t snapshot = {
 };
 
 /* ---- fake NVM clear ---- */
-static bool save_finished;
+static uds_clear_status_t save_status;
 static int clear_calls;
 
 static bool fake_start_clear(void *ctx)
@@ -15,14 +15,14 @@ static bool fake_start_clear(void *ctx)
     (void)ctx;
     clear_calls++;
     dtc_clear_all(&dtcs);
-    save_finished = false;
+    save_status = UDS_CLEAR_PENDING;
     return true;
 }
 
-static bool fake_clear_done(void *ctx)
+static uds_clear_status_t fake_clear_status(void *ctx)
 {
     (void)ctx;
-    return save_finished;
+    return save_status;
 }
 
 static void confirm_peer_timeout(void)
@@ -39,9 +39,9 @@ void setUp(void)
     dtc_init(&dtcs);
     cfg.dtc = &dtcs;
     cfg.start_clear = fake_start_clear;
-    cfg.clear_done = fake_clear_done;
+    cfg.clear_status = fake_clear_status;
     uds_init(&server, &cfg, 0u);
-    save_finished = false;
+    save_status = UDS_CLEAR_PENDING;
     clear_calls = 0;
 }
 
@@ -137,7 +137,7 @@ static void test_14_FFFFFF_returns_78_then_poll_returns_54_when_done(void)
     response_len = uds_poll(&server, 100u, response, sizeof response);
     EXPECT_NO_RESPONSE();
 
-    save_finished = true;
+    save_status = UDS_CLEAR_OK;
     response_len = uds_poll(&server, 200u, response, sizeof response);
     EXPECT_RESPONSE(0x54);
     response_len = uds_poll(&server, 300u, response, sizeof response);
@@ -159,6 +159,17 @@ static void test_14_while_pending_nrc_22(void)
     REQUEST(10u, 0x14, 0xFF, 0xFF, 0xFF);
     EXPECT_NRC(0x14, 0x22);
     TEST_ASSERT_EQUAL_INT(1, clear_calls);
+}
+
+static void test_14_failed_save_returns_nrc_72_and_allows_a_new_clear(void)
+{
+    REQUEST(0u, 0x14, 0xFF, 0xFF, 0xFF);
+    save_status = UDS_CLEAR_FAILED;
+    response_len = uds_poll(&server, 100u, response, sizeof response);
+    EXPECT_NRC(0x14, 0x72);
+
+    REQUEST(200u, 0x14, 0xFF, 0xFF, 0xFF);
+    EXPECT_NRC(0x14, 0x78);
 }
 
 static void test_14_group_000001_nrc_31(void)
@@ -190,6 +201,7 @@ int main(void)
     RUN_TEST(test_14_FFFFFF_returns_78_then_poll_returns_54_when_done);
     RUN_TEST(test_14_pending_longer_than_4000ms_repeats_78);
     RUN_TEST(test_14_while_pending_nrc_22);
+    RUN_TEST(test_14_failed_save_returns_nrc_72_and_allows_a_new_clear);
     RUN_TEST(test_14_group_000001_nrc_31);
     RUN_TEST(test_14_wrong_length_nrc_13);
     return UNITY_END();

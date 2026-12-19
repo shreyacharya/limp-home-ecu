@@ -36,7 +36,7 @@ typedef struct {
 
 void bo_init(busoff_mgr_t *mgr);
 
-/** Call every control step with the controller's bus-off flag. */
+/** Call every control step with the controller's bus-off flag (also ages out old bus-offs). */
 bo_action_t bo_poll(busoff_mgr_t *mgr, bool bus_off_now, uint32_t now_ms);
 
 /** True while 3 bus-offs happened within 60 s and the last one is less than 60 s ago. */

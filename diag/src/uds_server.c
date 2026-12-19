@@ -395,16 +395,22 @@ static bool is_due(uint32_t now_ms, uint32_t deadline_ms)
     return (int32_t)(now_ms - deadline_ms) >= 0;
 }
 
-/* Final answer of a pending 0x14, or another 0x78 so the tester keeps waiting. */
+/* Final answer of a pending 0x14 (0x54, or NRC 0x72 if the save failed),
+ * or another 0x78 so the tester keeps waiting. */
 static size_t poll_pending_clear(uds_server_t *server, uint32_t now_ms, uint8_t *resp, size_t capacity)
 {
-    if (server->cfg.clear_done(server->cfg.ctx)) {
+    uds_clear_status_t status = server->cfg.clear_status(server->cfg.ctx);
+    if (status == UDS_CLEAR_OK) {
         server->clear_pending = false;
         if (capacity < 1u) {
             return 0u;
         }
         resp[0] = (uint8_t)(UDS_SID_CLEAR_DTC + UDS_POSITIVE_OFFSET);
         return 1u;
+    }
+    if (status == UDS_CLEAR_FAILED) {
+        server->clear_pending = false;
+        return write_negative(resp, capacity, UDS_SID_CLEAR_DTC, UDS_NRC_GENERAL_PROGRAMMING_FAILURE);
     }
     if (is_due(now_ms, server->pending_repeat_ms)) {
         server->pending_repeat_ms = now_ms + UDS_PENDING_REPEAT_MS;
