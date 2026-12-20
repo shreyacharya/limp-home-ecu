@@ -6,9 +6,11 @@
  * erase takes up to about 2 s: it runs on the flash interrupt while the calling task
  * sleeps in 100 ms steps, calling the wait hook each time (watchdog check-in).
  *
- * Reading a word torn by a power cut can raise a double ECC error. The H7 reports it
- * in FLASH_SR2 and may also raise a bus fault on the read; the bus-fault case is the
- * open risk of spec §11 and is checked on the bench (Task 17, power-cut experiment).
+ * Reading a word torn by a power cut raises a double ECC error in FLASH_SR2 and may
+ * also raise a bus fault (spec §11). The read runs with bus faults ignored, so a torn
+ * copy is reported as unreadable instead of hanging the boot. Error flags are cleared
+ * after every read and before every erase/program, because the HAL refuses to start an
+ * operation while any of them is still set.
  */
 #include <string.h>
 
@@ -19,7 +21,6 @@
 #include "stm32h7xx_hal.h"
 
 #define FLASH_IRQ_PRIORITY  7u
-#define WAIT_STEP_MS        100u
 #define FLASH_WORD_BYTES    32u
 
 typedef struct {
@@ -62,13 +63,19 @@ static bool flash_erase(uint8_t copy, void *ctx)
 
     TickType_t start = xTaskGetTickCount();
     (void)HAL_FLASH_Unlock();
+    __HAL_FLASH_CLEAR_FLAG_BANK2(FLASH_FLAG_ALL_ERRORS_BANK2);
     bool started = HAL_FLASHEx_Erase_IT(&erase) == HAL_OK;
     while (started && !flash_state.erase_done &&
            (xTaskGetTickCount() - start) < pdMS_TO_TICKS(BSP_FLASH_ERASE_MAX_MS)) {
-        (void)ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(WAIT_STEP_MS));
+        (void)ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(BSP_FLASH_WAIT_STEP_MS));
         if (flash_state.wait_hook != NULL) {
             flash_state.wait_hook();
         }
+    }
+    if (flash_state.erase_done) {
+        /* The interrupt path of the HAL leaves the sector-erase bits set (the blocking
+         * HAL_FLASHEx_Erase clears them); programming on top of SER is an error. */
+        CLEAR_BIT(FLASH->CR2, FLASH_CR_SER | FLASH_CR_SNB);
     }
     (void)HAL_FLASH_Lock();
 
@@ -90,6 +97,7 @@ static bool flash_program(uint8_t copy, uint32_t offset, const uint8_t word[NVM_
     memcpy(aligned, word, FLASH_WORD_BYTES);
 
     (void)HAL_FLASH_Unlock();
+    __HAL_FLASH_CLEAR_FLAG_BANK2(FLASH_FLAG_ALL_ERRORS_BANK2);
     bool ok = HAL_FLASH_Program(FLASH_TYPEPROGRAM_FLASHWORD, copy_address(copy) + offset,
                                 (uint32_t)(uintptr_t)aligned) == HAL_OK;
     (void)HAL_FLASH_Lock();
@@ -102,9 +110,22 @@ static bool flash_read(uint8_t copy, uint32_t offset, uint8_t *dst, size_t len, 
     if (copy >= NVM_COPY_COUNT || offset + len > BSP_FLASH_SECTOR_SIZE) {
         return false;
     }
-    __HAL_FLASH_CLEAR_FLAG_BANK2(FLASH_FLAG_DBECCERR_BANK2);
+    __HAL_FLASH_CLEAR_FLAG_BANK2(FLASH_FLAG_ALL_ERRORS_BANK2);
+
+    /* Bus faults ignored while FAULTMASK is set: a torn word gives garbage, not a hang. */
+    SCB->CCR |= SCB_CCR_BFHFNMIGN_Msk;
+    __DSB();
+    __ISB();
+    __set_FAULTMASK(1u);
     memcpy(dst, (const void *)(uintptr_t)(copy_address(copy) + offset), len);
-    return !__HAL_FLASH_GET_FLAG_BANK2(FLASH_FLAG_DBECCERR_BANK2);
+    __set_FAULTMASK(0u);
+    SCB->CCR &= ~SCB_CCR_BFHFNMIGN_Msk;
+    __DSB();
+    __ISB();
+
+    bool ecc_error = __HAL_FLASH_GET_FLAG_BANK2(FLASH_FLAG_DBECCERR_BANK2);
+    __HAL_FLASH_CLEAR_FLAG_BANK2(FLASH_FLAG_ALL_ERRORS_BANK2);
+    return !ecc_error;
 }
 
 static const nvm_flash_ops_t nvm_ops = {

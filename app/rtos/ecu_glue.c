@@ -44,16 +44,16 @@ static void state_changed(const ctrl_transition_t *change, void *ctx)
     (void)ctx;
     bsp_led_set(BSP_LED_LIMP, change->to == ECU_LIMP);
     bsp_led_set(BSP_LED_SAFE, change->to == ECU_SAFE_OFF);
-    bsp_log("fsm: %s -> %s faults=0x%02x", state_names[change->from], state_names[change->to],
-            change->fault_bits);
     app_can_report_change(&ecu.can, change);
+    ecu.ctrl_notes.state_changed = true;
+    ecu.ctrl_notes.change = *change;
 }
 
 static void start_busoff_recovery(void *ctx)
 {
     (void)ctx;
-    bsp_log("can: recovery started");
     bsp_fdcan_recover(BSP_FDCAN_ECU);
+    ecu.ctrl_notes.recovery_started = true;
 }
 
 static void request_nvm_save(void *ctx)
@@ -72,6 +72,20 @@ static const ctrl_io_t ctrl_io = {
     .request_nvm_save = request_nvm_save,
     .ctx = NULL,
 };
+
+void ecu_log_ctrl_notes(void)
+{
+    ctrl_notes_t *notes = &ecu.ctrl_notes;
+    if (notes->recovery_started) {
+        bsp_log("can: recovery started");
+    }
+    if (notes->state_changed) {
+        bsp_log("fsm: %s -> %s faults=0x%02x", state_names[notes->change.from],
+                state_names[notes->change.to], notes->change.fault_bits);
+    }
+    notes->recovery_started = false;
+    notes->state_changed = false;
+}
 
 /* ---------- per-task figures (ECU_STATUS, DIDs 0x0102 / 0x0103) ---------- */
 

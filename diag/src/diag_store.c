@@ -71,6 +71,7 @@ bool diag_store_begin_save(diag_store_t *store, diag_save_job_t *job)
     job->len = dtc_serialize(&store->dtcs, job->payload, sizeof job->payload);
     store->save_requested = false;
     store->clear_waiting = false;
+    store->save_running = true;
     return true;
 }
 
@@ -81,9 +82,18 @@ bool diag_store_write(diag_store_t *store, const diag_save_job_t *job)
 
 void diag_store_end_save(diag_store_t *store, const diag_save_job_t *job, bool saved)
 {
+    store->save_running = false;
+    if (!saved) {
+        store->save_requested = true;   /* try again: the caller spaces the retries out */
+    }
     if (job->finishes_clear) {
         store->clear_status = saved ? UDS_CLEAR_OK : UDS_CLEAR_FAILED;
     }
+}
+
+bool diag_store_idle(const diag_store_t *store)
+{
+    return !store->save_requested && !store->save_running;
 }
 
 bool diag_store_run_save(diag_store_t *store)

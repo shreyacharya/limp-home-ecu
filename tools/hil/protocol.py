@@ -137,3 +137,21 @@ def parse_19_04(response: bytes):
         rec=ff[10],
         busoff_count=ff[11],
     )
+
+
+ECU_EVENT_MIN_LEN = 8
+
+
+@dataclass
+class EcuEvent:
+    """Decoded ECU_EVENT frame (ID 0x300): one state change, stamped with the ECU's ms clock."""
+    from_state: EcuState
+    to_state: EcuState
+    fault_bits: int
+    timestamp_ms: int
+
+
+def decode_event(data: bytes) -> EcuEvent:
+    if len(data) < ECU_EVENT_MIN_LEN:
+        raise ValueError(f"ECU_EVENT too short: {len(data)} bytes")
+    return EcuEvent(EcuState(data[0]), EcuState(data[1]), data[2], int.from_bytes(data[4:8], "little"))

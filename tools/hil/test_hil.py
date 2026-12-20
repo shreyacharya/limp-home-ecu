@@ -18,12 +18,19 @@ DTC_ST_CONFIRMED = 0x08
 LIMP_OUTPUT_MAX_PM = 300
 
 HB_TIMEOUT_S = 0.300
-HB_DETECT_SLACK_S = 0.020          # Ctrl period (10 ms) + status period (20 ms) jitter, measured from frames
 LIMP_HEAL_S = 2.0
 SAFE_OFF_AFTER_S = 5.0
 SAFE_OFF_HEAL_S = 5.0
-HEAL_SLACK_S = 0.030
+CTRL_PERIOD_S = 0.010              # the FSM steps every 10 ms
+COM_TICK_S = 0.010                 # ECU_EVENT leaves on the next Com tick
+HOST_SLACK_S = 0.010               # bus time and host receive scheduling
+EARLY_S = 0.005                    # tolerance below a lower bound (timestamp resolution)
+# Host-timed windows: from our heartbeat echo to the ECU_EVENT receive time.
+HOST_LATE_S = CTRL_PERIOD_S + COM_TICK_S + HOST_SLACK_S
+# ECU-timed windows: two ECU_EVENT timestamps, both taken on a Ctrl step.
+ECU_LATE_MS = 10
 TIMING_WINDOW_S = 0.5              # how much longer than expected a wait may take before failing
+SAVE_AND_BOOT_S = 6.0              # worst-case sector erase (BSP_FLASH_ERASE_MAX_MS) plus boot
 
 TASK_BUDGET_US = [50, 200, 500, 300, 1000, 0xFFFF]   # spec §8, task order wdg..nvm; Nvm is not real-time
 STACK_MARGIN_WORDS = 64
@@ -36,10 +43,20 @@ def dtcs(hil, mask: int = 0x0D) -> dict:
     return dict(parse_19_02(hil.uds(bytes([0x19, 0x02, mask]))))
 
 
+def host_window(start: float, end: float, expected_s: float):
+    assert expected_s - EARLY_S <= end - start <= expected_s + HOST_LATE_S, f"{end - start:.3f} s"
+
+
+def ecu_window(start, end, expected_s: float):
+    expected_ms = round(expected_s * 1000)
+    elapsed_ms = end.event.timestamp_ms - start.event.timestamp_ms
+    assert expected_ms <= elapsed_ms <= expected_ms + ECU_LATE_MS, f"{elapsed_ms} ms"
+
+
 def lose_heartbeat_into_limp(hil, peer):
-    """Stop the heartbeat; return (time of the last HB, first LIMP status)."""
+    """Stop the heartbeat; return (time of the last HB, the NORMAL->LIMP event)."""
     last_hb = peer.stop_hb()
-    limp = hil.wait_for_state(EcuState.LIMP, HB_TIMEOUT_S + TIMING_WINDOW_S)
+    limp = hil.wait_for_event(EcuState.LIMP, HB_TIMEOUT_S + TIMING_WINDOW_S)
     assert limp is not None, "no LIMP after heartbeat loss"
     return last_hb, limp
 
@@ -53,44 +70,47 @@ def test_normal_output_follows_setpoint(hil, peer):
 def test_hb_loss_enters_limp_within_320ms(hil, peer):
     peer.set_setpoint(800)
     last_hb, limp = lose_heartbeat_into_limp(hil, peer)
-    assert HB_TIMEOUT_S <= limp.time - last_hb <= HB_TIMEOUT_S + HB_DETECT_SLACK_S
-    assert limp.status.output_pm <= LIMP_OUTPUT_MAX_PM
+    host_window(last_hb, limp.time, HB_TIMEOUT_S)
+    status = hil.wait_for_state(EcuState.LIMP, TIMING_WINDOW_S)
+    assert status is not None and status.status.output_pm <= LIMP_OUTPUT_MAX_PM
 
 
 def test_frozen_counter_enters_limp(hil, peer):
     last_fresh = peer.freeze_hb()
-    limp = hil.wait_for_state(EcuState.LIMP, HB_TIMEOUT_S + TIMING_WINDOW_S)
+    limp = hil.wait_for_event(EcuState.LIMP, HB_TIMEOUT_S + TIMING_WINDOW_S)
     assert limp is not None
-    assert HB_TIMEOUT_S <= limp.time - last_fresh <= HB_TIMEOUT_S + HB_DETECT_SLACK_S
+    host_window(last_fresh, limp.time, HB_TIMEOUT_S)
 
 
 def test_limp_heals_after_2s(hil, peer):
     lose_heartbeat_into_limp(hil, peer)
     resumed = peer.resume()
-    normal = hil.wait_for_state(EcuState.NORMAL, LIMP_HEAL_S + TIMING_WINDOW_S)
+    normal = hil.wait_for_event(EcuState.NORMAL, LIMP_HEAL_S + TIMING_WINDOW_S)
     assert normal is not None
-    assert LIMP_HEAL_S <= normal.time - resumed <= LIMP_HEAL_S + HEAL_SLACK_S
+    host_window(resumed, normal.time, LIMP_HEAL_S)
 
 
 def test_safe_off_after_5s_and_heal_path(hil, peer):
     peer.set_setpoint(800)
     _, limp = lose_heartbeat_into_limp(hil, peer)
-    safe = hil.wait_for_state(EcuState.SAFE_OFF, SAFE_OFF_AFTER_S + TIMING_WINDOW_S)
-    assert safe is not None and safe.status.output_pm == 0
-    assert SAFE_OFF_AFTER_S <= safe.time - limp.time <= SAFE_OFF_AFTER_S + HEAL_SLACK_S
+    safe = hil.wait_for_event(EcuState.SAFE_OFF, SAFE_OFF_AFTER_S + TIMING_WINDOW_S)
+    assert safe is not None
+    ecu_window(limp, safe, SAFE_OFF_AFTER_S)
+    status = hil.wait_for_state(EcuState.SAFE_OFF, TIMING_WINDOW_S)
+    assert status is not None and status.status.output_pm == 0
 
     resumed = peer.resume()
-    back_to_limp = hil.wait_for_state(EcuState.LIMP, SAFE_OFF_HEAL_S + TIMING_WINDOW_S)
+    back_to_limp = hil.wait_for_event(EcuState.LIMP, SAFE_OFF_HEAL_S + TIMING_WINDOW_S)
     assert back_to_limp is not None
-    assert SAFE_OFF_HEAL_S <= back_to_limp.time - resumed <= SAFE_OFF_HEAL_S + HEAL_SLACK_S
-    normal = hil.wait_for_state(EcuState.NORMAL, LIMP_HEAL_S + TIMING_WINDOW_S)
+    host_window(resumed, back_to_limp.time, SAFE_OFF_HEAL_S)
+    normal = hil.wait_for_event(EcuState.NORMAL, LIMP_HEAL_S + TIMING_WINDOW_S)
     assert normal is not None
-    assert LIMP_HEAL_S <= normal.time - back_to_limp.time <= LIMP_HEAL_S + HEAL_SLACK_S
+    ecu_window(back_to_limp, normal, LIMP_HEAL_S)
 
 
 def test_bad_setpoint_limp_and_dtc(hil, peer):
     peer.set_setpoint(1500)
-    assert hil.wait_for_state(EcuState.LIMP, TIMING_WINDOW_S) is not None
+    assert hil.wait_for_event(EcuState.LIMP, TIMING_WINDOW_S) is not None
     time.sleep(0.2)   # let the debounce confirm the DTC
     assert DTC_SETPOINT_IMPLAUSIBLE in dtcs(hil)
 
@@ -112,7 +132,7 @@ def test_dtc_persists_over_reset(hil, peer):
     peer.resume()
     assert hil.uds(bytes([0x10, 0x03]))[:2] == bytes([0x50, 0x03])
     assert hil.uds(bytes([0x11, 0x01])) == bytes([0x51, 0x01])
-    time.sleep(1.0)
+    time.sleep(SAVE_AND_BOOT_S)   # the ECU finishes the DTC save before it resets
     assert DTC_PEER_TIMEOUT in dtcs(hil, DTC_ST_CONFIRMED)
 
 
@@ -120,7 +140,7 @@ def test_clear_dtc(hil, peer):
     lose_heartbeat_into_limp(hil, peer)
     time.sleep(0.2)
     peer.resume()
-    assert hil.wait_for_state(EcuState.NORMAL, LIMP_HEAL_S + TIMING_WINDOW_S) is not None
+    assert hil.wait_for_event(EcuState.NORMAL, LIMP_HEAL_S + TIMING_WINDOW_S) is not None
     assert hil.uds(bytes([0x14, 0xFF, 0xFF, 0xFF])) == bytes([0x54])
     assert hil.uds(bytes([0x19, 0x02, 0x0D])) == bytes([0x59, 0x02, 0x0D])
 
