@@ -34,6 +34,10 @@ jobs:
         run: cmake --preset fw
       - name: Build
         run: cmake --build --preset fw
+      - name: Build with the on-board peer (FDCAN2)
+        run: cmake -S . -B build/fw-peer --preset fw -DECU_ONBOARD_PEER=ON && cmake --build build/fw-peer
+      - name: Build the FDCAN loopback demo
+        run: cmake -S . -B build/fw-demo --preset fw -DECU_LOOPBACK_DEMO=ON && cmake --build build/fw-demo
 
   hil-helpers:
     name: HIL decode helpers (pytest, no hardware)

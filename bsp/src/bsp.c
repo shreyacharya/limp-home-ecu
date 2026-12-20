@@ -73,6 +73,10 @@ static void leds_init(void)
     HAL_GPIO_Init(BOARD_LED_LIMP_PORT, &pins);
     pins.Pin = BOARD_LED_SAFE_PIN;
     HAL_GPIO_Init(BOARD_LED_SAFE_PORT, &pins);
+
+    pins.Mode = GPIO_MODE_INPUT;      /* the board has its own pull-down */
+    pins.Pin = BOARD_BUTTON_PIN;
+    HAL_GPIO_Init(BOARD_BUTTON_PORT, &pins);
 }
 #endif
 
@@ -150,6 +154,11 @@ void bsp_output_set_permille(uint16_t permille)
     /* No LED of this board sits on a timer channel: the output level is visible in
      * ECU_STATUS only. (The WS2812 on PI7 / TIM8_CH3 could show it later.) */
     (void)permille;
+}
+
+bool bsp_button_pressed(void)
+{
+    return HAL_GPIO_ReadPin(BOARD_BUTTON_PORT, BOARD_BUTTON_PIN) == GPIO_PIN_SET;
 }
 
 uint32_t bsp_millis(void)

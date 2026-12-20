@@ -70,3 +70,4 @@ add_unity_test(test_app_can SOURCES
     ${CMAKE_SOURCE_DIR}/can_stack/src/can_dlc.c
     ${CMAKE_SOURCE_DIR}/diag/src/diag_link.c
     ${UDS_SOURCES})
+add_unity_test(test_peer_sim SOURCES ${CMAKE_SOURCE_DIR}/app/src/peer_sim.c)
