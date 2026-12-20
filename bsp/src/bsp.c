@@ -124,7 +124,8 @@ void bsp_log(const char *fmt, ...)
     }
 #if BOARD_HAS_LOG_UART
     /* Blocking, about 87 us per byte. A line from another task meanwhile gets HAL_BUSY
-     * and reaches only the RAM ring; a log mutex comes with the task wiring. */
+     * and reaches only the RAM ring: no log mutex, so the 10 ms tasks never wait for
+     * a slower task's line to finish. */
     (void)HAL_UART_Transmit(&log_uart, (const uint8_t *)line, (uint16_t)used, 100u);
 #endif
 }

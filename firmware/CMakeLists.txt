@@ -53,12 +53,17 @@ add_executable(stm32-canfd-uds-ecu.elf
     ${CMAKE_SOURCE_DIR}/bsp/src/syscalls.c
     ${CMAKE_SOURCE_DIR}/app/rtos/main.c
     ${CMAKE_SOURCE_DIR}/app/rtos/tasks.c
+    ${CMAKE_SOURCE_DIR}/app/rtos/ecu_glue.c
     ${CMAKE_SOURCE_DIR}/app/rtos/loopback_demo.c
     ${CMAKE_SOURCE_DIR}/app/rtos/rtos_hooks.c
 )
 target_include_directories(stm32-canfd-uds-ecu.elf PRIVATE
     ${CMAKE_SOURCE_DIR}/bsp/include ${CMAKE_SOURCE_DIR}/bsp/src ${CMAKE_SOURCE_DIR}/app/rtos)
 target_compile_options(stm32-canfd-uds-ecu.elf PRIVATE -Wall -Wextra -Wshadow)
+
+# ON: boot runs only the Task 5 FDCAN1 internal-loopback experiments instead of the ECU.
+option(ECU_LOOPBACK_DEMO "Run the FDCAN loopback experiments instead of the ECU" OFF)
+target_compile_definitions(stm32-canfd-uds-ecu.elf PRIVATE ECU_LOOPBACK_DEMO=$<BOOL:${ECU_LOOPBACK_DEMO}>)
 target_link_libraries(stm32-canfd-uds-ecu.elf PRIVATE ecu_portable vendor)
 target_link_options(stm32-canfd-uds-ecu.elf PRIVATE
     -T${CMAKE_SOURCE_DIR}/bsp/stm32h753xi_flash.ld
