@@ -1,6 +1,6 @@
-# stm32-canfd-uds-ecu
+# limp-home-ecu
 
-A fail-safe STM32H7 CAN-FD ECU with limp mode, persistent DTCs and a UDS
+A fail-safe STM32H7 CAN-FD ECU that falls back to a limp-home mode on faults, with persistent DTCs and a UDS
 diagnostic server. It is a learning project, built stage by stage: each
 stage adds one concept, with unit tests on the PC and an experiment on the
 board.
@@ -57,7 +57,7 @@ it runs in the host test build.
 Clone with the submodules:
 
 ```sh
-git clone --recurse-submodules https://github.com/shreyacharya/stm32-canfd-uds-ecu.git
+git clone --recurse-submodules https://github.com/shreyacharya/limp-home-ecu.git
 ```
 
 Host unit tests (needs gcc, CMake 3.22+ and Ninja):
@@ -91,7 +91,7 @@ cmake --build build/fw-peer
 ## Flash and watch the log
 
 ```sh
-STM32_Programmer_CLI -c port=SWD -w build/fw/firmware/stm32-canfd-uds-ecu.elf -v -rst
+STM32_Programmer_CLI -c port=SWD -w build/fw/firmware/limp-home-ecu.elf -v -rst
 ```
 
 Open the STLINK's COM port at 115200 baud. A healthy boot prints the reset reason,

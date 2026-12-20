@@ -42,7 +42,7 @@ target_include_directories(vendor PUBLIC ${VENDOR_INCLUDE_DIRS})
 target_compile_options(vendor PRIVATE -w)   # third-party code: not ours to fix
 
 # ---------- firmware image ----------
-add_executable(stm32-canfd-uds-ecu.elf
+add_executable(limp-home-ecu.elf
     ${CMAKE_SOURCE_DIR}/bsp/src/bsp.c
     ${CMAKE_SOURCE_DIR}/bsp/src/bsp_clock.c
     ${CMAKE_SOURCE_DIR}/bsp/src/bsp_fdcan.c
@@ -58,26 +58,26 @@ add_executable(stm32-canfd-uds-ecu.elf
     ${CMAKE_SOURCE_DIR}/app/rtos/peer_node.c
     ${CMAKE_SOURCE_DIR}/app/rtos/rtos_hooks.c
 )
-target_include_directories(stm32-canfd-uds-ecu.elf PRIVATE
+target_include_directories(limp-home-ecu.elf PRIVATE
     ${CMAKE_SOURCE_DIR}/bsp/include ${CMAKE_SOURCE_DIR}/bsp/src ${CMAKE_SOURCE_DIR}/app/rtos)
-target_compile_options(stm32-canfd-uds-ecu.elf PRIVATE -Wall -Wextra -Wshadow)
+target_compile_options(limp-home-ecu.elf PRIVATE -Wall -Wextra -Wshadow)
 
 # ON: boot runs only the Task 5 FDCAN1 internal-loopback experiments instead of the ECU.
 option(ECU_LOOPBACK_DEMO "Run the FDCAN loopback experiments instead of the ECU" OFF)
 # ON: FDCAN2 plays the peer node (heartbeat, setpoint, SW3 injects faults); wire J7 to J8.
 option(ECU_ONBOARD_PEER "Run a simulated peer node on FDCAN2" OFF)
-target_compile_definitions(stm32-canfd-uds-ecu.elf PRIVATE
+target_compile_definitions(limp-home-ecu.elf PRIVATE
     ECU_LOOPBACK_DEMO=$<BOOL:${ECU_LOOPBACK_DEMO}>
     ECU_ONBOARD_PEER=$<BOOL:${ECU_ONBOARD_PEER}>)
-target_link_libraries(stm32-canfd-uds-ecu.elf PRIVATE ecu_portable vendor)
-target_link_options(stm32-canfd-uds-ecu.elf PRIVATE
+target_link_libraries(limp-home-ecu.elf PRIVATE ecu_portable vendor)
+target_link_options(limp-home-ecu.elf PRIVATE
     -T${CMAKE_SOURCE_DIR}/bsp/stm32h753xi_flash.ld
-    -Wl,-Map=${CMAKE_CURRENT_BINARY_DIR}/stm32-canfd-uds-ecu.map
+    -Wl,-Map=${CMAKE_CURRENT_BINARY_DIR}/limp-home-ecu.map
     -Wl,--print-memory-usage
     -Wl,--no-warn-rwx-segments)
 
-add_custom_command(TARGET stm32-canfd-uds-ecu.elf POST_BUILD
-    COMMAND ${CMAKE_SIZE} $<TARGET_FILE:stm32-canfd-uds-ecu.elf>
-    COMMAND ${CMAKE_OBJCOPY} -O ihex $<TARGET_FILE:stm32-canfd-uds-ecu.elf>
-            ${CMAKE_CURRENT_BINARY_DIR}/stm32-canfd-uds-ecu.hex
+add_custom_command(TARGET limp-home-ecu.elf POST_BUILD
+    COMMAND ${CMAKE_SIZE} $<TARGET_FILE:limp-home-ecu.elf>
+    COMMAND ${CMAKE_OBJCOPY} -O ihex $<TARGET_FILE:limp-home-ecu.elf>
+            ${CMAKE_CURRENT_BINARY_DIR}/limp-home-ecu.hex
     VERBATIM)

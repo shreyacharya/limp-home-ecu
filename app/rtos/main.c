@@ -7,7 +7,7 @@
 #include "stm32h7xx_hal.h"
 #include "tasks.h"
 
-#define FIRMWARE_NAME    "stm32-canfd-uds-ecu"
+#define FIRMWARE_NAME    "limp-home-ecu"
 #define FIRMWARE_VERSION "0.1.0"
 
 int main(void)
