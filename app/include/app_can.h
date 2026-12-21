@@ -42,6 +42,10 @@ typedef enum {
     APP_CAN_SLOT_COUNT
 } app_can_slot_t;
 
+/** Fills the per-task figures of ECU_STATUS (task order of spec §8). */
+typedef void (*app_can_stats_fn)(uint16_t max_exec_us[RT_TASK_COUNT], uint16_t stack_hwm[RT_TASK_COUNT],
+                                 void *ctx);
+
 typedef struct {
     app_ctrl_t        *ctrl;
     diag_link_t       *diag;
@@ -53,6 +57,8 @@ typedef struct {
     uint8_t            hb_counter;
     uint8_t            status_counter;
     ctrl_transition_t  last_change;    /**< Content of the next ECU_EVENT. */
+    app_can_stats_fn   stats_source;   /**< NULL = report zeros. */
+    void              *stats_ctx;
 } app_can_t;
 
 /** The hardware filter table, for the FDCAN driver. */
@@ -65,6 +71,9 @@ void app_can_on_rx_frame(app_can_t *can, const can_frame_t *frame, uint32_t now_
 
 /** Send whatever is due (every APP_CAN_TICK_MS). */
 void app_can_com_tick(app_can_t *can, uint32_t now_ms);
+
+/** Where ECU_STATUS gets the execution times and stack marks from. */
+void app_can_set_stats_source(app_can_t *can, app_can_stats_fn source, void *ctx);
 
 /** Queue ECU_EVENT for a state change (wire this to ctrl_io_t.state_changed). */
 void app_can_report_change(app_can_t *can, const ctrl_transition_t *change);

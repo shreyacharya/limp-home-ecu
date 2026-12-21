@@ -60,6 +60,9 @@ static bool fill_ecu_status(can_frame_t *frame, void *ctx)
     ecu_status_sig_t status;
     memset(&status, 0, sizeof status);
     app_ctrl_get_status(can->ctrl, &status);
+    if (can->stats_source != NULL) {
+        can->stats_source(status.max_exec_us, status.stack_hwm, can->stats_ctx);
+    }
     status.counter = can->status_counter++;
     sig_pack_ecu_status(&status, frame);
     return true;
@@ -107,6 +110,12 @@ void app_can_on_rx_frame(app_can_t *can, const can_frame_t *frame, uint32_t now_
 void app_can_com_tick(app_can_t *can, uint32_t now_ms)
 {
     (void)can_sched_poll(&can->sched, now_ms, can->send, can->send_ctx);
+}
+
+void app_can_set_stats_source(app_can_t *can, app_can_stats_fn source, void *ctx)
+{
+    can->stats_source = source;
+    can->stats_ctx = ctx;
 }
 
 void app_can_report_change(app_can_t *can, const ctrl_transition_t *change)

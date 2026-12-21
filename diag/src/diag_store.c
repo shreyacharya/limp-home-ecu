@@ -61,23 +61,39 @@ bool diag_store_save_pending(const diag_store_t *store)
     return store->save_requested;
 }
 
-bool diag_store_run_save(diag_store_t *store)
+bool diag_store_begin_save(diag_store_t *store, diag_save_job_t *job)
 {
     if (!store->save_requested) {
-        return true;
+        return false;
     }
     /* Everything changed up to here, including a clear, goes into this save. */
-    bool finishes_clear = store->clear_waiting;
+    job->finishes_clear = store->clear_waiting;
+    job->len = dtc_serialize(&store->dtcs, job->payload, sizeof job->payload);
     store->save_requested = false;
     store->clear_waiting = false;
+    return true;
+}
 
-    uint8_t payload[DTC_PERSIST_SIZE];
-    size_t len = dtc_serialize(&store->dtcs, payload, sizeof payload);
-    bool saved = len > 0u && nvm_save(&store->nvm, payload, len);
+bool diag_store_write(diag_store_t *store, const diag_save_job_t *job)
+{
+    return job->len > 0u && nvm_save(&store->nvm, job->payload, job->len);
+}
 
-    if (finishes_clear) {
+void diag_store_end_save(diag_store_t *store, const diag_save_job_t *job, bool saved)
+{
+    if (job->finishes_clear) {
         store->clear_status = saved ? UDS_CLEAR_OK : UDS_CLEAR_FAILED;
     }
+}
+
+bool diag_store_run_save(diag_store_t *store)
+{
+    diag_save_job_t job;
+    if (!diag_store_begin_save(store, &job)) {
+        return true;
+    }
+    bool saved = diag_store_write(store, &job);
+    diag_store_end_save(store, &job, saved);
     return saved;
 }
 
