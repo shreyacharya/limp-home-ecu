@@ -3,6 +3,7 @@
  * @brief CAN-FD DLC <-> payload length mapping.
  */
 #include "can_dlc.h"
+#include "can_types.h"
 
 #define DLC_CODE_COUNT 16u
 
@@ -37,4 +38,10 @@ uint8_t can_round_up_len(uint8_t len)
         }
     }
     return CAN_DLC_INVALID;
+}
+
+uint8_t can_rx_len(uint8_t dlc, bool fd)
+{
+    uint8_t len = can_dlc_to_len(dlc);
+    return (!fd && len > CAN_CLASSIC_MAX_LEN) ? CAN_CLASSIC_MAX_LEN : len;
 }

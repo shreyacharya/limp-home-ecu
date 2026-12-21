@@ -1,7 +1,7 @@
 """Unit tests for the pure decode helpers (no CAN hardware needed)."""
 import pytest
 
-from protocol import EcuState, decode_status, parse_19_02, parse_did_u16_list, parse_negative, encode_peer_hb, encode_setpoint, parse_19_04
+from protocol import EcuState, decode_status, parse_19_02, parse_did_u16_list, parse_negative, encode_peer_hb, encode_setpoint, parse_19_04, decode_event
 
 
 def ecu_status_bytes():
@@ -93,3 +93,15 @@ def test_parse_19_04_without_snapshot_returns_none():
 def test_parse_19_04_rejects_negative_response():
     with pytest.raises(ValueError):
         parse_19_04(bytes([0x7F, 0x19, 0x31]))
+
+
+def test_decode_event_fields():
+    data = bytes([0x00, 0x01, 0x01, 0x00, 0x10, 0x27, 0x00, 0x00]) + bytes(8)
+    event = decode_event(data)
+    assert (event.from_state, event.to_state) == (EcuState.NORMAL, EcuState.LIMP)
+    assert event.fault_bits == 0x01 and event.timestamp_ms == 10000
+
+
+def test_decode_event_rejects_short_frame():
+    with pytest.raises(ValueError):
+        decode_event(bytes(7))

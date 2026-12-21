@@ -22,6 +22,7 @@ typedef struct {
     bool               save_requested;
     bool               clear_waiting;    /**< A 0x14 clear is waiting for the next save. */
     uds_clear_status_t clear_status;
+    bool               save_running;     /**< Between begin_save and end_save. */
 } diag_store_t;
 
 /** One save, split so the slow flash write can run without holding the DTC lock. */
@@ -44,6 +45,9 @@ void diag_store_request_save(diag_store_t *store);
 
 bool diag_store_save_pending(const diag_store_t *store);
 
+/** True when no save is requested or running: safe to reset without losing DTCs. */
+bool diag_store_idle(const diag_store_t *store);
+
 /** Write the DTCs if a save was requested. Returns false only if a save ran and failed. */
 bool diag_store_run_save(diag_store_t *store);
 
@@ -57,7 +61,7 @@ bool diag_store_begin_save(diag_store_t *store, diag_save_job_t *job);
 /** Write a snapshot to flash. Touches only the NVM state, which belongs to the Nvm task. */
 bool diag_store_write(diag_store_t *store, const diag_save_job_t *job);
 
-/** Record the outcome (finishes a pending 0x14 clear). */
+/** Record the outcome (finishes a pending 0x14 clear). A failed save is queued again. */
 void diag_store_end_save(diag_store_t *store, const diag_save_job_t *job, bool saved);
 
 /** uds_cfg_t.start_clear: clear every DTC and queue the save. @p ctx is the diag_store_t. */

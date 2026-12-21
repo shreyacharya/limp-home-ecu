@@ -203,11 +203,9 @@ bool bsp_fdcan_read(bsp_fdcan_port_t port, uint8_t fifo, can_frame_t *frame)
         return false;
     }
     frame->id = header.Identifier;
-    frame->len = can_dlc_to_len((uint8_t)header.DataLength);
-    frame->flags = 0u;
-    if (header.FDFormat == FDCAN_FD_CAN) {
-        frame->flags |= CAN_FLAG_FD;
-    }
+    bool fd = header.FDFormat == FDCAN_FD_CAN;
+    frame->len = can_rx_len((uint8_t)header.DataLength, fd);   /* classic DLC 9..15 = 8 bytes */
+    frame->flags = fd ? CAN_FLAG_FD : 0u;
     if (header.BitRateSwitch == FDCAN_BRS_ON) {
         frame->flags |= CAN_FLAG_BRS;
     }

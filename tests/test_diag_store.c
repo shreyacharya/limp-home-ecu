@@ -154,6 +154,29 @@ static void test_begin_save_without_request_returns_false(void)
     TEST_ASSERT_FALSE(diag_store_begin_save(&store, &job));
 }
 
+static void test_failed_save_is_queued_again(void)
+{
+    diag_store_boot(&store, fake_flash_ops(&flash), 50);
+    diag_store_request_save(&store);
+    diag_save_job_t job;
+    TEST_ASSERT_TRUE(diag_store_begin_save(&store, &job));
+    diag_store_end_save(&store, &job, false);
+    TEST_ASSERT_TRUE(diag_store_save_pending(&store));
+}
+
+static void test_idle_only_when_nothing_requested_or_running(void)
+{
+    diag_store_boot(&store, fake_flash_ops(&flash), 50);
+    TEST_ASSERT_TRUE(diag_store_idle(&store));
+    diag_store_request_save(&store);
+    TEST_ASSERT_FALSE(diag_store_idle(&store));
+    diag_save_job_t job;
+    TEST_ASSERT_TRUE(diag_store_begin_save(&store, &job));
+    TEST_ASSERT_FALSE(diag_store_idle(&store));          /* flash write in flight */
+    diag_store_end_save(&store, &job, true);
+    TEST_ASSERT_TRUE(diag_store_idle(&store));
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -167,5 +190,7 @@ int main(void)
     RUN_TEST(test_dtc_change_during_the_flash_write_stays_queued);
     RUN_TEST(test_clear_arriving_during_a_write_is_finished_by_the_next_save);
     RUN_TEST(test_begin_save_without_request_returns_false);
+    RUN_TEST(test_failed_save_is_queued_again);
+    RUN_TEST(test_idle_only_when_nothing_requested_or_running);
     return UNITY_END();
 }

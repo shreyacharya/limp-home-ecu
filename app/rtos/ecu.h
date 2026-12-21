@@ -33,6 +33,13 @@ typedef enum {
     ECU_TASK_COUNT
 } ecu_task_id_t;
 
+/** What the Ctrl step wants logged; printed after the lock is released (UART is slow). */
+typedef struct {
+    bool              state_changed;
+    ctrl_transition_t change;
+    bool              recovery_started;
+} ctrl_notes_t;
+
 typedef struct {
     SemaphoreHandle_t lock;
     StaticSemaphore_t lock_buffer;
@@ -45,6 +52,7 @@ typedef struct {
     rt_stats_t        stats;
     TaskHandle_t      tasks[ECU_TASK_COUNT];
     bool              reset_requested;   /**< UDS 0x11 answered; the Diag task resets. */
+    ctrl_notes_t      ctrl_notes;        /**< Written and read by the Ctrl task only. */
 } ecu_t;
 
 extern ecu_t ecu;
@@ -59,6 +67,9 @@ void ecu_glue_create(void);
 
 /** Bind control, CAN and diagnostics together, after diag_store_boot(). */
 void ecu_glue_init(uint32_t now_ms);
+
+/** Log what the last Ctrl step noted. Call from the Ctrl task without the lock. */
+void ecu_log_ctrl_notes(void);
 
 /** Start FDCAN1 in normal mode with the app filter table. */
 bool ecu_can_start(void);

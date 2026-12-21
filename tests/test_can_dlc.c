@@ -54,10 +54,26 @@ static void test_round_up_65_is_invalid(void)
     TEST_ASSERT_EQUAL_UINT8(CAN_DLC_INVALID, can_round_up_len(65));
 }
 
+static void test_rx_len_classic_dlc_above_8_means_8_bytes(void)
+{
+    for (uint8_t dlc = 9u; dlc <= 15u; dlc++) {
+        TEST_ASSERT_EQUAL_UINT8(8, can_rx_len(dlc, false));
+    }
+}
+
+static void test_rx_len_fd_uses_the_dlc_table(void)
+{
+    TEST_ASSERT_EQUAL_UINT8(12, can_rx_len(9u, true));
+    TEST_ASSERT_EQUAL_UINT8(64, can_rx_len(15u, true));
+    TEST_ASSERT_EQUAL_UINT8(5, can_rx_len(5u, false));
+}
+
 int main(void)
 {
     UNITY_BEGIN();
     RUN_TEST(test_dlc_to_len_all_codes);
+    RUN_TEST(test_rx_len_classic_dlc_above_8_means_8_bytes);
+    RUN_TEST(test_rx_len_fd_uses_the_dlc_table);
     RUN_TEST(test_len_to_dlc_all_valid_lengths);
     RUN_TEST(test_dlc_above_15_is_invalid);
     RUN_TEST(test_len_13_has_no_dlc);

@@ -7,6 +7,7 @@
 #ifndef CAN_DLC_H
 #define CAN_DLC_H
 
+#include <stdbool.h>
 #include <stdint.h>
 
 #define CAN_DLC_INVALID 0xFFu  /**< Returned for lengths or codes that do not exist. */
@@ -19,5 +20,8 @@ uint8_t can_dlc_to_len(uint8_t dlc);
 
 /** Smallest valid FD length that holds @p len bytes (13 -> 16), or CAN_DLC_INVALID above 64. */
 uint8_t can_round_up_len(uint8_t len);
+
+/** Payload length of a received frame: a classic frame with DLC 9..15 still carries 8 bytes. */
+uint8_t can_rx_len(uint8_t dlc, bool fd);
 
 #endif /* CAN_DLC_H */
