@@ -81,3 +81,59 @@ def parse_did_u16_list(response: bytes, did: int) -> list:
         raise ValueError(f"not a 22 {did:04X} response: {response.hex(' ')}")
     values = response[3:]
     return [int.from_bytes(values[i:i + 2], "big") for i in range(0, len(values) - 1, 2)]
+
+
+PEER_FRAME_LEN = 8
+
+
+def encode_peer_hb(counter: int) -> bytes:
+    """PEER_HB (0x080): classic 8 bytes, b0 rolling counter, b1 peer status (0 = ok)."""
+    return bytes([counter & 0xFF]) + bytes(PEER_FRAME_LEN - 1)
+
+
+def encode_setpoint(setpoint_pm: int, counter: int = 0) -> bytes:
+    """CMD_SETPOINT (0x200): b0-1 setpoint in per mille (little-endian), b2 counter.
+
+    Values above 1000 are sent unchanged: the ECU must flag them as implausible.
+    """
+    payload = (setpoint_pm & 0xFFFF).to_bytes(2, "little") + bytes([counter & 0xFF])
+    return payload + bytes(PEER_FRAME_LEN - len(payload))
+
+
+SNAPSHOT_HEADER_LEN = 6        # 59 04, DTC (3 bytes), status
+SNAPSHOT_RECORD_HEADER = 4     # record number, DID count, DID 0x0200
+FREEZE_FRAME_LEN = 12
+
+
+@dataclass
+class Snapshot:
+    """Freeze frame from a 0x19 0x04 response (record 1, DID 0x0200, little-endian fields)."""
+    dtc: int
+    status: int
+    timestamp_ms: int
+    ecu_state: EcuState
+    setpoint_pm: int
+    output_pm: int
+    tec: int
+    rec: int
+    busoff_count: int
+
+
+def parse_19_04(response: bytes):
+    """The freeze frame of a 0x19 0x04 response, or None if the DTC has no snapshot."""
+    if len(response) < SNAPSHOT_HEADER_LEN or response[0] != 0x59 or response[1] != 0x04:
+        raise ValueError(f"not a 19 04 positive response: {response.hex(' ')}")
+    if len(response) < SNAPSHOT_HEADER_LEN + SNAPSHOT_RECORD_HEADER + FREEZE_FRAME_LEN:
+        return None
+    ff = response[SNAPSHOT_HEADER_LEN + SNAPSHOT_RECORD_HEADER:]
+    return Snapshot(
+        dtc=int.from_bytes(response[2:5], "big"),
+        status=response[5],
+        timestamp_ms=int.from_bytes(ff[0:4], "little"),
+        ecu_state=EcuState(ff[4]),
+        setpoint_pm=_u16_le(ff, 5),
+        output_pm=_u16_le(ff, 7),
+        tec=ff[9],
+        rec=ff[10],
+        busoff_count=ff[11],
+    )

@@ -1,7 +1,7 @@
 """Unit tests for the pure decode helpers (no CAN hardware needed)."""
 import pytest
 
-from protocol import EcuState, decode_status, parse_19_02, parse_did_u16_list, parse_negative
+from protocol import EcuState, decode_status, parse_19_02, parse_did_u16_list, parse_negative, encode_peer_hb, encode_setpoint, parse_19_04
 
 
 def ecu_status_bytes():
@@ -52,3 +52,44 @@ def test_parse_did_u16_list_is_big_endian():
 def test_parse_negative():
     assert parse_negative(bytes([0x7F, 0x22, 0x31])) == (0x22, 0x31)
     assert parse_negative(bytes([0x62, 0xF1, 0x90])) is None
+
+
+def test_encode_peer_hb_is_classic_8_bytes_with_counter_first():
+    assert encode_peer_hb(0x2A) == bytes([0x2A, 0, 0, 0, 0, 0, 0, 0])
+
+
+def test_encode_peer_hb_wraps_counter():
+    assert encode_peer_hb(256)[0] == 0
+
+
+def test_encode_setpoint_little_endian_with_counter():
+    assert encode_setpoint(800, counter=3) == bytes([0x20, 0x03, 0x03, 0, 0, 0, 0, 0])
+
+
+def test_encode_setpoint_keeps_implausible_value():
+    assert encode_setpoint(1500)[:2] == bytes([0xDC, 0x05])
+
+
+SNAPSHOT_RESPONSE = bytes([0x59, 0x04, 0xC1, 0x00, 0x00, 0x09,      # DTC, status
+                           0x01, 0x01, 0x02, 0x00,                  # record 1, one DID: 0x0200
+                           0x10, 0x27, 0x00, 0x00,                  # timestamp 10000 ms (LE)
+                           0x01,                                    # state LIMP
+                           0x20, 0x03, 0x2C, 0x01,                  # setpoint 800, output 300
+                           0x05, 0x06, 0x02])                       # tec, rec, bus-off count
+
+
+def test_parse_19_04_freeze_frame_fields():
+    snap = parse_19_04(SNAPSHOT_RESPONSE)
+    assert snap.dtc == 0xC10000 and snap.status == 0x09
+    assert snap.timestamp_ms == 10000 and snap.ecu_state == EcuState.LIMP
+    assert (snap.setpoint_pm, snap.output_pm) == (800, 300)
+    assert (snap.tec, snap.rec, snap.busoff_count) == (5, 6, 2)
+
+
+def test_parse_19_04_without_snapshot_returns_none():
+    assert parse_19_04(SNAPSHOT_RESPONSE[:6]) is None
+
+
+def test_parse_19_04_rejects_negative_response():
+    with pytest.raises(ValueError):
+        parse_19_04(bytes([0x7F, 0x19, 0x31]))
