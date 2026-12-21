@@ -30,4 +30,7 @@ void bsp_output_set_permille(uint16_t permille);
 /** Milliseconds since boot (the RTOS tick once the scheduler runs). */
 uint32_t bsp_millis(void);
 
+/** User button SW3 (PI8). */
+bool bsp_button_pressed(void);
+
 #endif /* BSP_H */

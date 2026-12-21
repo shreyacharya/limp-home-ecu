@@ -29,6 +29,10 @@
 #define BOARD_LED_SAFE_PORT  GPIOI          /* USER_LED2, green, D4 */
 #define BOARD_LED_SAFE_PIN   GPIO_PIN_4
 
+/* User button SW3: to +3.3 V, R97 10k pull-down, C71 100 nF (debounced, active-high). */
+#define BOARD_BUTTON_PORT    GPIOI
+#define BOARD_BUTTON_PIN     GPIO_PIN_8
+
 /* ---- CAN: FDCAN1 = ECU node (U13, connector J7) --------------------------- */
 #define BOARD_HAS_FDCAN      1
 #define BOARD_CAN_ECU        FDCAN1

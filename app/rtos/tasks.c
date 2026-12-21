@@ -8,6 +8,7 @@
  * starts the IWDG.
  *
  * Built with -DECU_LOOPBACK_DEMO=ON, only the Task 5 FDCAN loopback experiments run.
+ * Built with -DECU_ONBOARD_PEER=ON, FDCAN2 also plays the peer node (wire J7 to J8).
  */
 #include "bsp.h"
 #include "bsp_fdcan.h"
@@ -15,6 +16,7 @@
 #include "bsp_system.h"
 #include "ecu.h"
 #include "loopback_demo.h"
+#include "peer_node.h"
 #include "tasks.h"
 #include "stm32h7xx_hal.h"
 
@@ -221,6 +223,8 @@ static void boot_ecu(void)
     ecu_glue_init(bsp_millis());
     if (!ecu_can_start()) {
         bsp_log("can: FDCAN1 start FAILED");
+    } else if (ECU_ONBOARD_PEER) {
+        peer_node_start();
     }
     bsp_flash_set_wait_hook(nvm_checkin);
     create_task(ECU_TASK_CANRX);
