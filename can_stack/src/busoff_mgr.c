@@ -62,7 +62,9 @@ bo_action_t bo_poll(busoff_mgr_t *mgr, bool bus_off_now, uint32_t now_ms)
         return BO_NONE;
     }
 
-    if (!mgr->in_busoff) {
+    bool rejoin_failed = mgr->in_busoff && mgr->recovery_requested &&
+                         elapsed_ms(now_ms, mgr->requested_ms) >= BO_RECOVERY_TIMEOUT_MS;
+    if (!mgr->in_busoff || rejoin_failed) {
         mgr->in_busoff = true;
         mgr->recovery_requested = false;
         mgr->entered_ms = now_ms;
@@ -72,6 +74,7 @@ bo_action_t bo_poll(busoff_mgr_t *mgr, bool bus_off_now, uint32_t now_ms)
     uint32_t backoff_ms = bo_escalated(mgr, now_ms) ? BO_BACKOFF_ESCALATED_MS : BO_BACKOFF_MS;
     if (!mgr->recovery_requested && elapsed_ms(now_ms, mgr->entered_ms) >= backoff_ms) {
         mgr->recovery_requested = true;
+        mgr->requested_ms = now_ms;
         return BO_START_RECOVERY;
     }
     return BO_NONE;
