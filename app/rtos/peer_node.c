@@ -4,6 +4,8 @@
  *        10 s, the count, period, length and BRS flag of the ECU's cyclic frames.
  *
  * Press the user button (SW3) to step the heartbeat: running -> stopped -> frozen -> running.
+ * After a bus-off (e.g. CAN_H shorted to CAN_L) the peer rejoins on its own, so the ECU's
+ * bus-off test is not mixed up with a lost peer heartbeat.
  * Note: PB12/PB13 also reach the USB3320 PHY through R53/R54 (0 ohm); remove those if
  * FDCAN2 sees no traffic.
  */
@@ -85,6 +87,19 @@ static void log_monitor(void)
     }
 }
 
+static void rejoin_after_bus_off(bool *was_bus_off)
+{
+    can_bus_status_t status;
+    bsp_fdcan_get_status(BSP_FDCAN_PEER, &status);
+    if (status.bus_off) {
+        if (!*was_bus_off) {
+            bsp_log("peer: bus-off, rejoining");
+        }
+        bsp_fdcan_recover(BSP_FDCAN_PEER);
+    }
+    *was_bus_off = status.bus_off;
+}
+
 static void peer_task(void *arg)
 {
     (void)arg;
@@ -92,6 +107,7 @@ static void peer_task(void *arg)
     peer_sim_init(&peer, PEER_SETPOINT_PM, bsp_millis());
     peer_hb_mode_t shown = peer.mode;
     int16_t last_counter = -1;
+    bool was_bus_off = false;
     TickType_t wake = xTaskGetTickCount();
     uint32_t next_monitor_ms = bsp_millis() + MONITOR_WINDOW_MS;
     for (;;) {
@@ -109,6 +125,7 @@ static void peer_task(void *arg)
             shown = peer.mode;
             bsp_log("peer: heartbeat %s", peer_sim_mode_name(shown));
         }
+        rejoin_after_bus_off(&was_bus_off);
         log_ecu_events();
         if ((int32_t)(bsp_millis() - next_monitor_ms) >= 0) {
             next_monitor_ms += MONITOR_WINDOW_MS;
