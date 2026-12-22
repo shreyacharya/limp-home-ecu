@@ -26,6 +26,31 @@ static void test_recovery_after_100ms(void)
     TEST_ASSERT_EQUAL(BO_NONE, bo_poll(&mgr, true, 150u)); /* asked only once */
 }
 
+/* Bench, CAN_H shorted to CAN_L: the rejoin finished and the node went bus-off again
+ * between two polls, so the flag never read false. It must be asked to rejoin again. */
+static void test_still_busoff_after_recovery_timeout_asks_again(void)
+{
+    TEST_ASSERT_EQUAL(BO_NONE, bo_poll(&mgr, true, 0u));
+    TEST_ASSERT_EQUAL(BO_START_RECOVERY, bo_poll(&mgr, true, 100u));
+    TEST_ASSERT_EQUAL(BO_NONE, bo_poll(&mgr, true, 100u + BO_RECOVERY_TIMEOUT_MS - 1u));
+    TEST_ASSERT_EQUAL(BO_NONE, bo_poll(&mgr, true, 100u + BO_RECOVERY_TIMEOUT_MS));      /* new bus-off, back-off */
+    TEST_ASSERT_EQUAL(2u, bo_total(&mgr));
+    TEST_ASSERT_EQUAL(BO_START_RECOVERY, bo_poll(&mgr, true, 200u + BO_RECOVERY_TIMEOUT_MS));
+}
+
+static void test_bus_off_that_never_clears_escalates(void)
+{
+    uint32_t now = 0u;
+    unsigned requests = 0u;
+    for (; now <= 3000u; now += 10u) {
+        if (bo_poll(&mgr, true, now) == BO_START_RECOVERY) {
+            requests++;
+        }
+    }
+    TEST_ASSERT_TRUE(bo_escalated(&mgr, now));
+    TEST_ASSERT_TRUE(requests >= 3u);
+}
+
 static void test_no_action_without_busoff(void)
 {
     TEST_ASSERT_EQUAL(BO_NONE, bo_poll(&mgr, false, 1000u));
@@ -101,6 +126,8 @@ int main(void)
 {
     UNITY_BEGIN();
     RUN_TEST(test_recovery_after_100ms);
+    RUN_TEST(test_still_busoff_after_recovery_timeout_asks_again);
+    RUN_TEST(test_bus_off_that_never_clears_escalates);
     RUN_TEST(test_no_action_without_busoff);
     RUN_TEST(test_third_busoff_within_60s_escalates_and_backoff_1000ms);
     RUN_TEST(test_busoffs_spread_over_61s_do_not_escalate);
