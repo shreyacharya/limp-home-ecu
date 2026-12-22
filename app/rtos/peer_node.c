@@ -33,6 +33,8 @@ static const bsp_fdcan_filter_t peer_filters[] = {
 };
 static const uint32_t monitored_ids[] = { MSG_ID_ECU_HB, MSG_ID_ECU_STATUS };
 static bus_monitor_t monitor;
+static volatile uint32_t event_rx_ms;     /* arrival of the latest ECU_EVENT (interrupt) */
+static uint32_t last_fresh_hb_ms;         /* last PEER_HB sent with a new counter */
 static const char *const ecu_state_names[] = { "NORMAL", "LIMP", "SAFE_OFF", "?" };
 
 static const char *state_name(uint8_t state)
@@ -40,22 +42,27 @@ static const char *state_name(uint8_t state)
     return ecu_state_names[state < 3u ? state : 3u];
 }
 
+/* The gap shows the supervision delay: LIMP is due 300 ms after the last fresh heartbeat. */
 static void log_ecu_events(void)
 {
     can_frame_t frame;
     while (bsp_fdcan_read(BSP_FDCAN_PEER, 0u, &frame)) {
-        bsp_log("peer: ECU_EVENT %s -> %s faults=0x%02x", state_name(frame.data[EVENT_FROM]),
-                state_name(frame.data[EVENT_TO]), frame.data[EVENT_FAULTS]);
+        bsp_log("peer: ECU_EVENT %s -> %s faults=0x%02x, %u ms after the last fresh PEER_HB",
+                state_name(frame.data[EVENT_FROM]), state_name(frame.data[EVENT_TO]), frame.data[EVENT_FAULTS],
+                (unsigned)(event_rx_ms - last_fresh_hb_ms));
     }
 }
 
 /* FDCAN2 interrupt: take the frame's arrival time here, not at the next 10 ms poll. */
 static void peer_event_hook(bsp_fdcan_port_t port, uint32_t events)
 {
+    uint32_t now_ms = (uint32_t)xTaskGetTickCountFromISR();
+    if ((events & BSP_FDCAN_EV_RX0) != 0u) {
+        event_rx_ms = now_ms;
+    }
     if ((events & BSP_FDCAN_EV_RX1) == 0u) {
         return;
     }
-    uint32_t now_ms = (uint32_t)xTaskGetTickCountFromISR();
     can_frame_t frame;
     while (bsp_fdcan_read(port, MONITOR_FIFO, &frame)) {
         bus_monitor_record(&monitor, &frame, now_ms);
@@ -84,6 +91,7 @@ static void peer_task(void *arg)
     peer_sim_t peer;
     peer_sim_init(&peer, PEER_SETPOINT_PM, bsp_millis());
     peer_hb_mode_t shown = peer.mode;
+    int16_t last_counter = -1;
     TickType_t wake = xTaskGetTickCount();
     uint32_t next_monitor_ms = bsp_millis() + MONITOR_WINDOW_MS;
     for (;;) {
@@ -91,7 +99,11 @@ static void peer_task(void *arg)
         can_frame_t out[PEER_SIM_MAX_FRAMES];
         uint8_t count = peer_sim_step(&peer, bsp_button_pressed(), bsp_millis(), out);
         for (uint8_t i = 0; i < count; i++) {
-            (void)bsp_fdcan_send(BSP_FDCAN_PEER, &out[i]);
+            if (bsp_fdcan_send(BSP_FDCAN_PEER, &out[i]) && out[i].id == MSG_ID_PEER_HB &&
+                out[i].data[0] != last_counter) {
+                last_counter = out[i].data[0];
+                last_fresh_hb_ms = bsp_millis();
+            }
         }
         if (peer.mode != shown) {
             shown = peer.mode;
