@@ -1,6 +1,7 @@
 /**
  * @file peer_node.c
- * @brief Runs peer_sim on FDCAN2 and logs the ECU_EVENT frames it hears.
+ * @brief Runs peer_sim on FDCAN2, logs the ECU_EVENT frames it hears and, every
+ *        10 s, the count, period, length and BRS flag of the ECU's cyclic frames.
  *
  * Press the user button (SW3) to step the heartbeat: running -> stopped -> frozen -> running.
  * Note: PB12/PB13 also reach the USB3320 PHY through R53/R54 (0 ohm); remove those if
@@ -8,6 +9,7 @@
  */
 #include "app_signals.h"
 #include "bsp.h"
+#include "bus_monitor.h"
 #include "bsp_fdcan.h"
 #include "peer_node.h"
 #include "peer_sim.h"
@@ -21,8 +23,16 @@
 #define EVENT_FROM          0u     /* ECU_EVENT byte offsets (spec §5) */
 #define EVENT_TO            1u
 #define EVENT_FAULTS        2u
+#define MONITOR_FIFO        1u     /* cyclic ECU frames, timestamped in the interrupt */
+#define MONITOR_WINDOW_MS   10000u
 
-static const bsp_fdcan_filter_t peer_filters[] = { { MSG_ID_ECU_EVENT, 0u } };
+static const bsp_fdcan_filter_t peer_filters[] = {
+    { MSG_ID_ECU_EVENT, 0u },
+    { MSG_ID_ECU_HB, MONITOR_FIFO },
+    { MSG_ID_ECU_STATUS, MONITOR_FIFO },
+};
+static const uint32_t monitored_ids[] = { MSG_ID_ECU_HB, MSG_ID_ECU_STATUS };
+static bus_monitor_t monitor;
 static const char *const ecu_state_names[] = { "NORMAL", "LIMP", "SAFE_OFF", "?" };
 
 static const char *state_name(uint8_t state)
@@ -39,6 +49,35 @@ static void log_ecu_events(void)
     }
 }
 
+/* FDCAN2 interrupt: take the frame's arrival time here, not at the next 10 ms poll. */
+static void peer_event_hook(bsp_fdcan_port_t port, uint32_t events)
+{
+    if ((events & BSP_FDCAN_EV_RX1) == 0u) {
+        return;
+    }
+    uint32_t now_ms = (uint32_t)xTaskGetTickCountFromISR();
+    can_frame_t frame;
+    while (bsp_fdcan_read(port, MONITOR_FIFO, &frame)) {
+        bus_monitor_record(&monitor, &frame, now_ms);
+    }
+}
+
+static void log_monitor(void)
+{
+    bus_monitor_t window;
+    taskENTER_CRITICAL();
+    window = monitor;
+    bus_monitor_new_window(&monitor);
+    taskEXIT_CRITICAL();
+    for (uint8_t i = 0; i < bus_monitor_count(&window); i++) {
+        const bus_monitor_entry_t *e = bus_monitor_entry(&window, i);
+        bsp_log("peer: rx 0x%03x n=%u len=%u %s brs=%u period=%u..%u ms", (unsigned)e->id,
+                (unsigned)e->frames, (unsigned)e->len, (e->flags & CAN_FLAG_FD) != 0u ? "FD" : "classic",
+                (e->flags & CAN_FLAG_BRS) != 0u ? 1u : 0u, e->has_period ? (unsigned)e->min_period_ms : 0u,
+                (unsigned)e->max_period_ms);
+    }
+}
+
 static void peer_task(void *arg)
 {
     (void)arg;
@@ -46,6 +85,7 @@ static void peer_task(void *arg)
     peer_sim_init(&peer, PEER_SETPOINT_PM, bsp_millis());
     peer_hb_mode_t shown = peer.mode;
     TickType_t wake = xTaskGetTickCount();
+    uint32_t next_monitor_ms = bsp_millis() + MONITOR_WINDOW_MS;
     for (;;) {
         vTaskDelayUntil(&wake, pdMS_TO_TICKS(PEER_STEP_MS));
         can_frame_t out[PEER_SIM_MAX_FRAMES];
@@ -58,6 +98,10 @@ static void peer_task(void *arg)
             bsp_log("peer: heartbeat %s", peer_sim_mode_name(shown));
         }
         log_ecu_events();
+        if ((int32_t)(bsp_millis() - next_monitor_ms) >= 0) {
+            next_monitor_ms += MONITOR_WINDOW_MS;
+            log_monitor();
+        }
     }
 }
 
@@ -68,9 +112,10 @@ void peer_node_start(void)
     bsp_fdcan_cfg_t cfg = {
         .mode = BSP_FDCAN_NORMAL,
         .filters = peer_filters,
-        .filter_count = 1u,
-        .event_hook = NULL,
+        .filter_count = (uint8_t)(sizeof(peer_filters) / sizeof(peer_filters[0])),
+        .event_hook = peer_event_hook,
     };
+    bus_monitor_init(&monitor, monitored_ids, (uint8_t)(sizeof(monitored_ids) / sizeof(monitored_ids[0])));
     if (!bsp_fdcan_default_timing(&cfg) || !bsp_fdcan_init(BSP_FDCAN_PEER, &cfg)) {
         bsp_log("peer: FDCAN2 start FAILED");
         return;

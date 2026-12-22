@@ -80,7 +80,7 @@ Firmware variants (CMake options, all built by CI):
 | Option | Effect |
 |---|---|
 | (none) | the ECU |
-| `-DECU_ONBOARD_PEER=ON` | the ECU plus a simulated peer on FDCAN2; SW3 steps its heartbeat running → stopped → frozen |
+| `-DECU_ONBOARD_PEER=ON` | the ECU plus a simulated peer on FDCAN2; SW3 steps its heartbeat running → stopped → frozen, and every 10 s the peer logs the count, period, length and BRS flag of the ECU's cyclic frames (`peer: rx ...`) |
 | `-DECU_LOOPBACK_DEMO=ON` | only the FDCAN1 internal-loopback experiments (no wiring needed) |
 
 ```sh
