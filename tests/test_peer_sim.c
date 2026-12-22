@@ -113,6 +113,38 @@ static void test_holding_the_button_counts_as_one_press(void)
     TEST_ASSERT_EQUAL(PEER_HB_STOPPED, peer.mode);
 }
 
+/* Feed the button level at the given times (ms); each level holds until the next entry. */
+static void button_levels(const uint32_t *times, const bool *levels, unsigned n)
+{
+    for (unsigned i = 0; i < n; i++) {
+        (void)peer_sim_step(&peer, levels[i], times[i], out);
+    }
+}
+
+static void test_bounce_while_pressing_counts_once(void)
+{
+    static const uint32_t t[] = { 0u, 10u, 20u, 30u, 200u };
+    static const bool level[] = { true, false, true, true, false };
+    button_levels(t, level, 5u);
+    TEST_ASSERT_EQUAL(PEER_HB_STOPPED, peer.mode);
+}
+
+static void test_bounce_while_releasing_counts_once(void)
+{
+    static const uint32_t t[] = { 0u, 300u, 310u, 320u, 500u };
+    static const bool level[] = { true, false, true, false, false };
+    button_levels(t, level, 5u);
+    TEST_ASSERT_EQUAL(PEER_HB_STOPPED, peer.mode);
+}
+
+static void test_press_after_a_steady_release_counts(void)
+{
+    static const uint32_t t[] = { 0u, 10u, 10u + PEER_SIM_RELEASE_MS, 10u + PEER_SIM_RELEASE_MS + 10u };
+    static const bool level[] = { true, false, true, false };
+    button_levels(t, level, 4u);
+    TEST_ASSERT_EQUAL(PEER_HB_FROZEN, peer.mode);
+}
+
 static void test_mode_names(void)
 {
     TEST_ASSERT_EQUAL_STRING("running", peer_sim_mode_name(PEER_HB_RUNNING));
@@ -130,6 +162,9 @@ int main(void)
     RUN_TEST(test_second_press_freezes_the_counter);
     RUN_TEST(test_third_press_resumes_counting);
     RUN_TEST(test_holding_the_button_counts_as_one_press);
+    RUN_TEST(test_bounce_while_pressing_counts_once);
+    RUN_TEST(test_bounce_while_releasing_counts_once);
+    RUN_TEST(test_press_after_a_steady_release_counts);
     RUN_TEST(test_mode_names);
     return UNITY_END();
 }

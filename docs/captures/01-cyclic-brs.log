@@ -1,0 +1,28 @@
+# Cyclic frames, on-board peer bus monitor (no PC adapter)
+# Board: Fastbit pro, firmware built with -DECU_ONBOARD_PEER=ON, J7 linked to J8, 60 ohm.
+# 500 kbit/s nominal, 2 Mbit/s data. One 'peer: rx' line per ID every 10 s:
+# n = frames in the window, period = min..max gap in ms (taken in the FDCAN2 interrupt).
+# The first window includes the boot, so its ranges are wider.
+# ECU_HB 0x081: 8 bytes, FD without BRS, 100 ms. ECU_STATUS 0x100: 64 bytes, FD + BRS, 20 ms.
+# FDCAN1 hardware filter (SWD read): GFC=0x0000002B -> non-matching IDs rejected; list = 0x080, 0x200 (FIFO0), 0x7DF, 0x7E0 (FIFO1).
+boot: limp-home-ecu 0.1.0 SYSCLK=400000000
+reset: SW missing=0x00
+nvm: copy A state=0 seq=3, copy B state=0 seq=2, used=0
+peer: on-board peer running on FDCAN2 (press SW3 to inject faults)
+boot: tasks running
+peer: rx 0x081 n=100 len=8 FD brs=0 period=90..100 ms
+peer: rx 0x100 n=500 len=64 FD brs=1 period=10..20 ms
+stats: wdg   max=0us avg=0us hwm=230w
+stats: canrx max=0us avg=0us hwm=466w
+stats: ctrl  max=2us avg=2us hwm=483w
+stats: com   max=377us avg=184us hwm=422w
+stats: diag  max=1us avg=1us hwm=991w
+stats: nvm   max=0us avg=0us hwm=345w
+peer: rx 0x081 n=100 len=8 FD brs=0 period=100..100 ms
+peer: rx 0x100 n=500 len=64 FD brs=1 period=20..20 ms
+stats: wdg   max=0us avg=0us hwm=230w
+stats: canrx max=0us avg=0us hwm=466w
+stats: ctrl  max=2us avg=2us hwm=483w
+stats: com   max=377us avg=184us hwm=422w
+stats: diag  max=1us avg=1us hwm=991w
+stats: nvm   max=0us avg=0us hwm=345w

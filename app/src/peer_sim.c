@@ -16,6 +16,7 @@ void peer_sim_init(peer_sim_t *peer, uint16_t setpoint_pm, uint32_t now_ms)
     peer->setpoint_pm = setpoint_pm;
     peer->next_hb_ms = now_ms;
     peer->next_setpoint_ms = now_ms;
+    peer->button_up_since_ms = now_ms - PEER_SIM_RELEASE_MS;   /* the first press counts */
 }
 
 /* True once @p *next is reached; then moves it one period on (wrap-safe). */
@@ -38,9 +39,13 @@ static void classic_frame(can_frame_t *frame, uint32_t id)
     frame->len = PEER_FRAME_LEN;
 }
 
-static void next_mode_on_press(peer_sim_t *peer, bool button_down)
+static void next_mode_on_press(peer_sim_t *peer, bool button_down, uint32_t now_ms)
 {
-    if (button_down && !peer->button_was_down) {
+    if (!button_down && peer->button_was_down) {
+        peer->button_up_since_ms = now_ms;
+    }
+    if (button_down && !peer->button_was_down &&
+        (uint32_t)(now_ms - peer->button_up_since_ms) >= PEER_SIM_RELEASE_MS) {
         peer->mode = peer->mode == PEER_HB_RUNNING ? PEER_HB_STOPPED
                    : peer->mode == PEER_HB_STOPPED ? PEER_HB_FROZEN
                    : PEER_HB_RUNNING;
@@ -51,7 +56,7 @@ static void next_mode_on_press(peer_sim_t *peer, bool button_down)
 uint8_t peer_sim_step(peer_sim_t *peer, bool button_down, uint32_t now_ms, can_frame_t out[PEER_SIM_MAX_FRAMES])
 {
     uint8_t count = 0;
-    next_mode_on_press(peer, button_down);
+    next_mode_on_press(peer, button_down, now_ms);
 
     if (due(&peer->next_hb_ms, PEER_SIM_HB_PERIOD_MS, now_ms) && peer->mode != PEER_HB_STOPPED) {
         if (peer->mode == PEER_HB_RUNNING) {
