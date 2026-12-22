@@ -44,6 +44,10 @@ A bit is cut into **time quanta** (tq) of the FDCAN kernel clock divided by the 
 - **Transmitter delay compensation (TDC):** at 2 Mbit/s the round trip through the
   transceiver is a large part of a bit, so the transmitter checks its own bits at a
   delayed point: the measured delay plus an offset of 32 tq (= data SEG1 + 1).
+  `can_timing_tdc_offset()` derives the offset from the data timing, so it follows the
+  data bit rate (16 at 4 Mbit/s). The FDCAN only allows TDC with a data prescaler of 1
+  or 2, so `can_timing_tdc_supported()` leaves it off when the prescaler is larger
+  (from about 500 kbit/s data rate at an 80 MHz kernel clock).
 
 ## Register decode (experiment C prints these)
 

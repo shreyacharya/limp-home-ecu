@@ -42,3 +42,13 @@ bool can_timing_calc(uint32_t clk_hz, uint32_t bitrate, uint16_t sample_permille
     }
     return false;
 }
+
+uint16_t can_timing_tdc_offset(const can_timing_t *data)
+{
+    return (uint16_t)((1u + data->seg1) * data->prescaler);
+}
+
+bool can_timing_tdc_supported(const can_timing_t *data)
+{
+    return data->prescaler == 1u || data->prescaler == 2u;
+}

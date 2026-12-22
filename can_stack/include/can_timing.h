@@ -41,4 +41,23 @@ extern const can_timing_limits_t CAN_LIMITS_DATA;    /**< FDCAN DBTP: {32, 32, 1
 bool can_timing_calc(uint32_t clk_hz, uint32_t bitrate, uint16_t sample_permille,
                      const can_timing_limits_t *limits, can_timing_t *out);
 
+/**
+ * @brief Transmitter delay compensation offset (TDCO) for a data-phase timing.
+ *
+ * The secondary sample point sits at the measured TX-to-RX loop delay plus this
+ * offset. Using the data sample point keeps it at the same place in the bit as
+ * the normal sample point, whatever the data bit rate.
+ *
+ * @param data Data-phase timing.
+ * @return (1 + seg1) * prescaler, in kernel clock periods (mtq).
+ */
+uint16_t can_timing_tdc_offset(const can_timing_t *data);
+
+/**
+ * @brief Whether transmitter delay compensation may be used with this timing.
+ * @param data Data-phase timing.
+ * @return true only for a data prescaler of 1 or 2 (FDCAN restriction).
+ */
+bool can_timing_tdc_supported(const can_timing_t *data);
+
 #endif /* CAN_TIMING_H */

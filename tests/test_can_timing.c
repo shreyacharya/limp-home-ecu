@@ -42,6 +42,34 @@ static void test_data_3m_is_impossible(void)
     TEST_ASSERT_FALSE(can_timing_calc(KERNEL_CLOCK_HZ, 3000000u, 800u, &CAN_LIMITS_DATA, &timing));
 }
 
+static void test_tdc_offset_2m_is_32(void)
+{
+    const can_timing_t data = { .prescaler = 1u, .seg1 = 31u, .seg2 = 8u, .sjw = 8u };
+    TEST_ASSERT_EQUAL_UINT16(32u, can_timing_tdc_offset(&data));
+}
+
+static void test_tdc_offset_4m_is_16(void)
+{
+    const can_timing_t data = { .prescaler = 1u, .seg1 = 15u, .seg2 = 4u, .sjw = 4u };
+    TEST_ASSERT_EQUAL_UINT16(16u, can_timing_tdc_offset(&data));
+}
+
+static void test_tdc_offset_counts_kernel_clocks(void)
+{
+    const can_timing_t data = { .prescaler = 2u, .seg1 = 15u, .seg2 = 4u, .sjw = 4u };
+    TEST_ASSERT_EQUAL_UINT16(32u, can_timing_tdc_offset(&data));
+}
+
+static void test_tdc_only_for_prescaler_1_or_2(void)
+{
+    can_timing_t data = { .prescaler = 1u, .seg1 = 31u, .seg2 = 8u, .sjw = 8u };
+    TEST_ASSERT_TRUE(can_timing_tdc_supported(&data));
+    data.prescaler = 2u;
+    TEST_ASSERT_TRUE(can_timing_tdc_supported(&data));
+    data.prescaler = 4u;
+    TEST_ASSERT_FALSE(can_timing_tdc_supported(&data));
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -49,5 +77,9 @@ int main(void)
     RUN_TEST(test_data_2m_80_percent);
     RUN_TEST(test_nominal_1m_87_5_percent);
     RUN_TEST(test_data_3m_is_impossible);
+    RUN_TEST(test_tdc_offset_2m_is_32);
+    RUN_TEST(test_tdc_offset_4m_is_16);
+    RUN_TEST(test_tdc_offset_counts_kernel_clocks);
+    RUN_TEST(test_tdc_only_for_prescaler_1_or_2);
     return UNITY_END();
 }

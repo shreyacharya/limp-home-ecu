@@ -12,7 +12,6 @@
 
 #define FIFO_DEPTH        8u
 #define TX_ALL_BUFFERS    0xFFu      /* Tx FIFO elements 0..7 */
-#define TDC_OFFSET_MTQ    32u        /* data seg1 + 1 (spec §4) */
 #define IRQ_PRIORITY      6u
 #define RAM_WORDS_PER_PORT 1280u     /* the 10 KB message RAM is split between both controllers */
 
@@ -142,8 +141,10 @@ bool bsp_fdcan_init(bsp_fdcan_port_t port, const bsp_fdcan_cfg_t *cfg)
     if (HAL_FDCAN_Init(&state->hal) != HAL_OK || !configure_filters(&state->hal, cfg)) {
         return false;
     }
-    if (HAL_FDCAN_ConfigTxDelayCompensation(&state->hal, TDC_OFFSET_MTQ, 0u) != HAL_OK ||
-        HAL_FDCAN_EnableTxDelayCompensation(&state->hal) != HAL_OK) {
+    /* Secondary sample point = measured loop delay + data sample point (spec §4). */
+    if (can_timing_tdc_supported(&cfg->data) &&
+        (HAL_FDCAN_ConfigTxDelayCompensation(&state->hal, can_timing_tdc_offset(&cfg->data), 0u) != HAL_OK ||
+         HAL_FDCAN_EnableTxDelayCompensation(&state->hal) != HAL_OK)) {
         return false;
     }
 
