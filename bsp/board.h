@@ -1,6 +1,6 @@
 /**
  * @file board.h
- * @brief Fastbit pro board (STM32H753IIT6), from Fastbit-pro-board.pdf. Change only this file.
+ * @brief Custom board (STM32H753IIT6), pins from its schematic. Change only this file.
  *
  * CAN: two TCAN1042 transceivers, both STB pins tied low (always active), each with
  * its own 120 ohm termination. Wiring J7 to J8 gives a two-node bus on one board.

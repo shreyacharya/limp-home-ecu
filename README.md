@@ -12,7 +12,7 @@ board.
 
 | Item | Part |
 |---|---|
-| Board | Fastbit pro board, STM32H753IIT6 (Cortex-M7, 400 MHz, 2 MB flash in two banks) |
+| Board | Custom board, STM32H753IIT6 (Cortex-M7, 400 MHz, 2 MB flash in two banks) |
 | Debug + log | on-board STLINK-V3MODS: SWD for flashing, its virtual COM port carries the log (UART8, 115200 8N1) |
 | CAN | two TCAN1042 transceivers, each with its own 120 Ω terminator: FDCAN1 on J7 (the ECU), FDCAN2 on J8 |
 | LEDs | purple (PD4) = LIMP, green (PI4) = SAFE_OFF |
