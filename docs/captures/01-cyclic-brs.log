@@ -1,5 +1,5 @@
 # Cyclic frames, on-board peer bus monitor (no PC adapter)
-# Board: Fastbit pro, firmware built with -DECU_ONBOARD_PEER=ON, J7 linked to J8, 60 ohm.
+# Board: custom STM32H753IIT6 board, firmware built with -DECU_ONBOARD_PEER=ON, J7 linked to J8, 60 ohm.
 # 500 kbit/s nominal, 2 Mbit/s data. One 'peer: rx' line per ID every 10 s:
 # n = frames in the window, period = min..max gap in ms (taken in the FDCAN2 interrupt).
 # The first window includes the boot, so its ranges are wider.
